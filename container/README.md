@@ -52,6 +52,62 @@ are **separate entries** — their runtimes are incompatible.
 
 Examples: `ascend-cann9.0.0`, `metax-maca3.8.1.3`, `nvidia-cuda13.0`
 
+## Vendor hierarchy in configs.yaml
+
+Each app uses a two-level structure:
+
+```yaml
+apps:
+  vllm:
+    version: "0.32.0"
+    vendors:
+      ascend:
+        defaults:                      # shared by all ascend stacks
+          flagtree_package: flagtree-ascend-cann9.0.0
+          plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
+          flagcx_version: ""
+          app_env: ""
+          apt_packages: []
+        stacks:
+          ascend-cann9.0.0:            # only fields that differ from defaults
+            base_image: harbor.baai.ac.cn/flagos-runtime/...
+            backend: 910B
+```
+
+`vendor` is implicit from the dict key — no `vendor:` field inside entries.
+`gen_matrix.py` merges `{**vendor_defaults, **(stack_cfg or {})}` and emits one
+matrix entry per stack. Fields in the stack override vendor defaults field-by-field.
+
+Adding a second stack for the same vendor (e.g. a 910C stack alongside 910B)
+only requires a new entry under `stacks:` with the fields that differ.
+
+## apt_packages
+
+`apt_packages: []` in vendor defaults lists system packages to install via
+`apt-get` before any `uv pip install`. The Dockerfiles try Chinese mirrors in
+order (tsinghua → aliyun → tencent → 163) and fall back to the image default
+sources if all mirrors fail. BuildKit cache mount reuses downloaded `.deb`
+archives between builds.
+
+To add a system package for one vendor:
+
+```yaml
+vendors:
+  metax:
+    defaults:
+      apt_packages: [libgomp1, libopenblas0]
+```
+
+To override per stack (rare):
+
+```yaml
+stacks:
+  metax-maca3.8.1.3:
+    apt_packages: [libgomp1]
+```
+
+Leave `apt_packages: []` (the default) when no extra system packages are needed.
+
 ## Two-layer version model
 
 - **Baked**: FlagTree / FlagGems / plugin-fl versions in `configs.yaml`

@@ -70,6 +70,11 @@ ARG FLAGGEMS_VERSION=""
 # Newline-separated KEY=VALUE pairs. Empty = skip.
 ARG APP_ENV=""
 
+# Space-separated list of apt packages to install before uv pip installs.
+# Chinese mirrors tried in order; falls back to image default sources.
+# Empty = skip apt install entirely.
+ARG APT_PACKAGES=""
+
 # Proxy relayed as --build-arg from the workflow. ARG not ENV keeps
 # the value out of pushed image metadata.
 ARG http_proxy=
@@ -92,6 +97,46 @@ RUN set -e; \
     fi; \
     # Append a full freeze so any unlisted runtime package is also pinned.
     uv pip freeze --python /flagos/bin/python >> "${protect}" 2>/dev/null || true
+
+# --- APT packages (optional system-library dependencies) -------
+#
+# APT_PACKAGES: space-separated list supplied via --build-arg. Empty = skip.
+# Tries Chinese mirrors in order (tsinghua → aliyun → tencent → 163) to
+# avoid international network failures; falls back to the image default
+# sources on all-mirror failure.
+# BuildKit cache mount reuses downloaded .deb archives between builds.
+# /var/lib/apt/lists is NOT cached: apt-get update always runs fresh so
+# mirror selection stays consistent with the current sources.list.
+RUN --mount=type=cache,id=flagos-apt-vllm,target=/var/cache/apt \
+    if [ -n "${APT_PACKAGES}" ]; then \
+        set -e; \
+        _CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME:-focal}")"; \
+        _ORIG="$(cat /etc/apt/sources.list 2>/dev/null || true)"; \
+        _INSTALLED=0; \
+        for _MIRROR in \
+            "http://mirrors.tuna.tsinghua.edu.cn/ubuntu/" \
+            "http://mirrors.aliyun.com/ubuntu/" \
+            "http://mirrors.cloud.tencent.com/ubuntu/" \
+            "http://mirrors.163.com/ubuntu/"; do \
+            printf 'deb %s %s main restricted universe multiverse\ndeb %s %s-updates main restricted universe multiverse\ndeb %s %s-security main restricted universe multiverse\n' \
+                   "${_MIRROR}" "${_CODENAME}" \
+                   "${_MIRROR}" "${_CODENAME}" \
+                   "${_MIRROR}" "${_CODENAME}" \
+                > /etc/apt/sources.list 2>/dev/null || true; \
+            if apt-get update -qq 2>/dev/null && \
+               DEBIAN_FRONTEND=noninteractive apt-get install -y \
+                   --no-install-recommends ${APT_PACKAGES} 2>/dev/null; then \
+                _INSTALLED=1; break; \
+            fi; \
+            printf '%s\n' "${_ORIG}" > /etc/apt/sources.list 2>/dev/null || true; \
+        done; \
+        if [ "${_INSTALLED}" -eq 0 ]; then \
+            printf '%s\n' "${_ORIG}" > /etc/apt/sources.list 2>/dev/null || true; \
+            apt-get update -qq && \
+            DEBIAN_FRONTEND=noninteractive apt-get install -y \
+                --no-install-recommends ${APT_PACKAGES}; \
+        fi; \
+    fi
 
 # --- FlagTree (staging-swap, mirrors ops-test pattern) --------
 

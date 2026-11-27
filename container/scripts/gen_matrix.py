@@ -127,82 +127,88 @@ def build_matrix(
             continue
 
         app_version = str(app_cfg.get("version", ""))
-        stacks = app_cfg.get("stacks", {})
 
-        for stack_key, stack_cfg in stacks.items():
-            if stacks_filter and stack_key not in stacks_filter:
-                continue
+        for vendor_key, vendor_cfg in app_cfg.get("vendors", {}).items():
+            vendor_defaults = vendor_cfg.get("defaults", {})
+            for stack_key, stack_cfg in (vendor_cfg.get("stacks", {}) or {}).items():
+                merged = {**vendor_defaults, **(stack_cfg or {})}
+                if stacks_filter and stack_key not in stacks_filter:
+                    continue
 
-            backend = stack_cfg.get("backend", "")
-            vendor = stack_cfg.get("vendor", "")
-            skip_build = stack_cfg.get("skip_build", False)
+                backend = merged.get("backend", "")
+                vendor = vendor_key  # implicit from dict key
+                skip_build = merged.get("skip_build", False)
 
-            # Published image tag: <app><app_version>-<stack>:<image_version>
-            image_tag = (
-                f"{registry_host}/{registry_project}/"
-                f"{app_name}{app_version}-{stack_key}:{image_version}"
-            )
+                # Published image tag: <app><app_version>-<stack>:<image_version>
+                image_tag = (
+                    f"{registry_host}/{registry_project}/"
+                    f"{app_name}{app_version}-{stack_key}:{image_version}"
+                )
 
-            # Runner labels come from the backend YAML.
-            runner_labels = backend_runner_labels(backend, backends_dir)
-            output_base_dir = backend_output_base_dir(backend, backends_dir)
+                # Runner labels come from the backend YAML.
+                runner_labels = backend_runner_labels(backend, backends_dir)
+                output_base_dir = backend_output_base_dir(backend, backends_dir)
 
-            # docker build cache dir lives under output_base_dir, separate
-            # from ops-test's uv-cache/<vendor> so the two don't conflict.
-            docker_cache_dir = f"{output_base_dir}/docker-build-cache/{vendor}"
+                # docker build cache dir lives under output_base_dir, separate
+                # from ops-test's uv-cache/<vendor> so the two don't conflict.
+                docker_cache_dir = f"{output_base_dir}/docker-build-cache/{vendor}"
 
-            # Vendor PyPI index.
-            vendor_pypi = (
-                f"https://resource.flagos.net/repository/flagos-pypi-{vendor}/simple"
-            )
+                # Vendor PyPI index.
+                vendor_pypi = (
+                    f"https://resource.flagos.net/repository/flagos-pypi-{vendor}/simple"
+                )
 
-            # FlagTree: stack override or global default.
-            ft_global = global_components.get("flagtree", {})
-            flagtree_version = stack_cfg.get(
-                "flagtree_version", ft_global.get("version", "")
-            )
-            flagtree_package = stack_cfg.get("flagtree_package", "flagtree")
+                # FlagTree: merged override or global default.
+                ft_global = global_components.get("flagtree", {})
+                flagtree_version = merged.get(
+                    "flagtree_version", ft_global.get("version", "")
+                )
+                flagtree_package = merged.get("flagtree_package", "flagtree")
 
-            # FlagGems: stack override or global default.
-            fg_global = global_components.get("flaggems", {})
-            flaggems_version = stack_cfg.get(
-                "flaggems_version", fg_global.get("version", "")
-            )
+                # FlagGems: merged override or global default.
+                fg_global = global_components.get("flaggems", {})
+                flaggems_version = merged.get(
+                    "flaggems_version", fg_global.get("version", "")
+                )
 
-            entry: dict = {
-                "app": app_name,
-                "app_version": app_version,
-                "stack": stack_key,
-                "backend": backend,
-                "vendor": vendor,
-                "image_tag": image_tag,
-                "runner_labels": runner_labels,
-                "docker_cache_dir": docker_cache_dir,
-                "skip_build": skip_build,
-                "flagos_pypi": vendor_pypi,
-                "flagtree_version": flagtree_version,
-                "flagtree_package": flagtree_package,
-                "flaggems_version": flaggems_version,
-                # Flat fields used by per-app verify scripts.
-                "plugin_fl_version": stack_cfg.get("plugin_fl_version", ""),
-                "flagcx_version": stack_cfg.get("flagcx_version", ""),
-                "sgl_kernel_shim_version": stack_cfg.get("sgl_kernel_shim_version", ""),
-                "app_env": stack_cfg.get("app_env", ""),
-                # Per-app build args: passed as --build-arg by the workflow.
-                # vllm   → VLLM_VERSION / PLUGIN_FL_VERSION / FLAGCX_VERSION
-                # megatron → MEGATRON_VERSION
-                # sglang → SGLANG_VERSION / SGLANG_FL_VERSION / SGL_KERNEL_SHIM_VERSION
-                "build_args": _app_build_args(
-                    app_name, app_version, stack_cfg
-                ),
-            }
+                # apt_packages: space-joined for --build-arg APT_PACKAGES=...
+                apt_packages = " ".join(merged.get("apt_packages", []) or [])
 
-            if skip_build:
-                entry["existing_image"] = stack_cfg.get("existing_image", "")
-            else:
-                entry["base_image"] = stack_cfg.get("base_image", "")
+                entry: dict = {
+                    "app": app_name,
+                    "app_version": app_version,
+                    "stack": stack_key,
+                    "backend": backend,
+                    "vendor": vendor,
+                    "image_tag": image_tag,
+                    "runner_labels": runner_labels,
+                    "docker_cache_dir": docker_cache_dir,
+                    "skip_build": skip_build,
+                    "flagos_pypi": vendor_pypi,
+                    "flagtree_version": flagtree_version,
+                    "flagtree_package": flagtree_package,
+                    "flaggems_version": flaggems_version,
+                    "apt_packages": apt_packages,
+                    # Flat fields used by per-app verify scripts.
+                    "plugin_fl_version": merged.get("plugin_fl_version", ""),
+                    "flagcx_version": merged.get("flagcx_version", ""),
+                    "sgl_kernel_shim_version": merged.get("sgl_kernel_shim_version", ""),
+                    "app_env": merged.get("app_env", ""),
+                    # Per-app build args: passed as --build-arg by the workflow.
+                    # vllm    → VLLM_VERSION / PLUGIN_FL_VERSION / FLAGCX_VERSION
+                    # megatron → MEGATRON_VERSION
+                    # sglang  → SGLANG_VERSION / SGLANG_FL_VERSION / SGL_KERNEL_SHIM_VERSION
+                    "build_args": _app_build_args(
+                        app_name, app_version, merged
+                    ),
+                }
 
-            matrix.append(entry)
+                if skip_build:
+                    entry["existing_image"] = merged.get("existing_image", "")
+                else:
+                    entry["base_image"] = merged.get("base_image", "")
+
+                matrix.append(entry)
 
     return matrix
 
