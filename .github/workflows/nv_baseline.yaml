@@ -67,6 +67,7 @@ on:
           - FlagGems-sglang
           - FlagGems
           - FlagTrain
+          - FlagAttention
       ref:
         description: 'Target repository ref. Empty = the repo default branch.'
         required: false
