@@ -416,6 +416,24 @@ jobs:
           # the baseline modules first, so this only affects this check.
           python3 -c "import torch; import scaled_masked_softmax_cuda, scaled_upper_triang_masked_softmax_cuda; print('apex softmax extensions OK')"
 
+      # FlagAttention only: install the target repository so its baseline modules
+      # can import flag_attn. The image provides vllm, but FlagAttention baseline
+      # does not use it, so uninstall vllm to avoid interference.
+      - name: Install FlagAttention baseline dependencies
+        if: ${{ github.event.inputs.repo == 'FlagAttention' }}
+        shell: bash --login -e -o pipefail {0}
+        run: |
+          echo "[Deps] Installing FlagAttention"
+          # FlagAttention reuses the vllm image; remove vllm to avoid conflicts.
+          python3 -m pip uninstall -y vllm || true
+
+          # Install FlagAttention from the checked-out target directory.
+          cd "${GITHUB_WORKSPACE}/target"
+          python3 -m pip install -e .
+
+          echo "[Deps] Verifying FlagAttention installation"
+          python3 -c "import flag_attn; print('flag_attn OK')"
+
       - name: Check NVIDIA GPU and profiler
         shell: bash --login -e -o pipefail {0}
         run: |
