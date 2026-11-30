@@ -272,8 +272,16 @@ jobs:
       - name: Install FlagTrain baseline dependencies
         if: ${{ github.event.inputs.repo == 'FlagTrain' }}
         shell: bash --login -e -o pipefail {0}
+        env:
+          UV_CACHE_DIR: /data/github-outputs/uv-cache/nvidia
+          PIP_CACHE_DIR: /data/github-outputs/pip-cache/nvidia
+          UV_LINK_MODE: copy
         run: |
           echo "[Deps] Installing FlagTrain baseline dependencies"
+          echo "[Cache] UV_CACHE_DIR=${UV_CACHE_DIR}"
+          echo "[Cache] PIP_CACHE_DIR=${PIP_CACHE_DIR}"
+          mkdir -p "${UV_CACHE_DIR}" "${PIP_CACHE_DIR}"
+
           WORK="${GITHUB_WORKSPACE}/flagtrain_deps"
           mkdir -p "${WORK}"
           # FlagTrain reuses the vllm image; remove vllm so it cannot interfere
@@ -363,16 +371,18 @@ jobs:
           # Prebuilt wheels: DeepSpeed kernels, CUTLASS ops, NVIDIA resiliency ext.
           # deepspeed-kernels has no plain 0.0.1 on PyPI (only 0.0.1.devNNNN
           # prereleases), so pin the latest dev build explicitly.
-          # Transformer Engine: install prebuilt wheel for cp312+cu130. If not
-          # available, build from source with --no-build-isolation so it can
-          # access the already-configured CUDA environment (CUDA_HOME, etc.).
+          # Transformer Engine: required for FlagTrain baseline. Try prebuilt wheel
+          # first; if unavailable, build from source with --no-build-isolation so
+          # it can access the already-configured CUDA environment.
           python3 -m pip install \
             deepspeed-kernels==0.0.1.dev1698255861 \
             nvidia-cutlass==3.8.0.0 \
             nvidia-resiliency-ext==0.6.0
-          # Try prebuilt wheel first, fall back to source build
-          python3 -m pip install transformer-engine[pytorch] || \
+          # Try prebuilt wheel first
+          if ! python3 -m pip install transformer-engine[pytorch]; then
+            echo "[Deps] Prebuilt wheel failed; building from source with --no-build-isolation"
             python3 -m pip install --no-build-isolation transformer-engine[pytorch]
+          fi
           # DeepSpeed from source (main).
           if [ ! -d "${WORK}/DeepSpeed" ]; then
             git clone --depth 1 https://github.com/deepspeedai/DeepSpeed.git "${WORK}/DeepSpeed"
