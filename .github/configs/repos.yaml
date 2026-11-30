@@ -93,9 +93,10 @@ repos:
     op_cmd_timeout: 1800
     # Full operator suite; 910B alone runs ~15h, so allow a long step timeout.
     ops_test_timeout_minutes: 1440
-    # FlagGems uses current runtime images for T-Head PPU and AMD. Both continue
-    # to use their shared FlagTree upgrade configuration.
+    # FlagGems uses current runtime images for 910B, T-Head PPU, and AMD. PPU
+    # and AMD continue to use their shared FlagTree upgrade configuration.
     container_images:
+      910B: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-ascend-cann9.2.1:2.3.0
       PPU-ZW810E: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-thead-ppu2.1.0:2.3.0
       W7900D: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-amd-rocm7.2.4:2.3.0
     # The checkout itself is installed editable later, so disable the inherited

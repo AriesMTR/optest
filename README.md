@@ -851,10 +851,11 @@ directory, as an installation check.
 Backends with no FlagTree entry under `deps` retain the image-provided
 tree; this currently applies only to Cambricon.
 
-`FlagGems` inherits the shared 910B CANN 9.0.0 image and therefore receives the
-configured hosted `flagtree==0.7.2a1+ascend3.5` release. It uses its current T-Head
-PPU 2.1.0 and AMD ROCm 7.2.4 runtime images through repository-specific
-overrides; both also receive their configured FlagTree daily wheels. Its
+`FlagGems` uses the CANN 9.2.1 runtime image for 910B through a
+repository-specific override and still receives the shared backend's configured
+hosted `flagtree==0.7.2a1+ascend3.5` release. It also uses its current T-Head PPU
+2.1.0 and AMD ROCm 7.2.4 runtime images through repository-specific overrides;
+both receive their configured FlagTree daily wheels. Its
 Cambricon backend similarly uses the current Neuware 4.7.2 shared backend image,
 but retains the image-provided FlagTree because no Cambricon daily distribution
 is configured. Only FlagGems currently enables this backend, so it does not

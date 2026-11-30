@@ -285,9 +285,10 @@ that backend's exact `version` and confirm it exists at `index_url`.
 FlagGems is the global default package with `priority: 200`, so FlagTree is
 installed first. The `FlagGems` repository disables its inherited `flag-gems`
 package under `deps.default` because its checkout is installed editable later.
-FlagGems inherits the shared 910B CANN 9.0.0 image and its configured
-`flagtree-ascend-cann9.0.0` daily wheel. Cambricon retains image-provided
-FlagTree because its backend has no configured FlagTree package.
+FlagGems overrides the shared 910B image with its CANN 9.2.1 runtime image and
+still inherits the backend's configured hosted `flagtree==0.7.2a1+ascend3.5`
+release. Cambricon retains image-provided FlagTree because its backend has no
+configured FlagTree package.
 
 When changing this flow, keep the resolution rules synchronized in
 `.github/configs/repos.yaml`, both READMEs, and this guide. Tests must cover all
