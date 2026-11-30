@@ -427,14 +427,22 @@ jobs:
       - name: Install FlagAttention baseline dependencies
         if: ${{ github.event.inputs.repo == 'FlagAttention' }}
         shell: bash --login -e -o pipefail {0}
+        env:
+          UV_CACHE_DIR: /data/github-outputs/uv-cache/nvidia
+          PIP_CACHE_DIR: /data/github-outputs/pip-cache/nvidia
+          UV_LINK_MODE: copy
         run: |
           echo "[Deps] Installing FlagAttention"
           # FlagAttention reuses the vllm image; remove vllm to avoid conflicts.
           python3 -m pip uninstall -y vllm || true
 
-          # Install FlagAttention from the checked-out target directory with test
-          # and nvidia extras. Use uv instead of pip to match ops-test.yaml
-          # behavior, which successfully installs these dependencies.
+          # Install FlagAttention with test and nvidia extras. Use persistent
+          # cache to reuse compiled wheels (especially flash-moba CUDA extensions)
+          # across runs, matching ops-test.yaml behavior.
+          echo "[Cache] UV_CACHE_DIR=${UV_CACHE_DIR}"
+          echo "[Cache] PIP_CACHE_DIR=${PIP_CACHE_DIR}"
+          mkdir -p "${UV_CACHE_DIR}" "${PIP_CACHE_DIR}"
+
           cd "${GITHUB_WORKSPACE}/target"
           uv pip install --python python3 -e .[test,nvidia]
 
