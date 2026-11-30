@@ -427,9 +427,11 @@ jobs:
           # FlagAttention reuses the vllm image; remove vllm to avoid conflicts.
           python3 -m pip uninstall -y vllm || true
 
-          # Install FlagAttention from the checked-out target directory.
+          # Install FlagAttention from the checked-out target directory with test
+          # extra (matches ops-test.yaml behavior). FlagAttention does not define
+          # vendor-specific extras (nvidia, ascend, etc.) in its pyproject.toml.
           cd "${GITHUB_WORKSPACE}/target"
-          python3 -m pip install -e .
+          python3 -m pip install -e .[test]
 
           echo "[Deps] Verifying FlagAttention installation"
           python3 -c "import flag_attn; print('flag_attn OK')"
