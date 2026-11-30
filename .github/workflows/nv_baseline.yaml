@@ -454,7 +454,8 @@ jobs:
           mkdir -p "${UV_CACHE_DIR}" "${PIP_CACHE_DIR}"
 
           cd "${GITHUB_WORKSPACE}/target"
-          uv pip install --python python3 -e .[test,nvidia]
+          # Exclude tilelang to avoid tvm/Python 3.12 AttributeError that breaks fla import
+          UV_EXCLUDE_NEWER=2099-01-01T00:00:00Z uv pip install --python python3 --exclude tilelang -e .[test,nvidia]
 
           echo "[Deps] Verifying FlagAttention installation"
           python3 -c "import flag_attn; print('flag_attn OK')"
