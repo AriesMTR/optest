@@ -152,7 +152,8 @@ def _app_build_args(app_name: str, app_version: str, stack_cfg: dict) -> dict:
     if app_name == "sglang":
         return {
             "SGLANG_VERSION": app_version,
-            # plugin_fl_version in configs.yaml is the sglang-plugin-FL ref.
+            # plugin_fl_version in configs.yaml is the sglang-fl wheel version
+            # on the vendor index.
             "SGLANG_FL_VERSION": stack_cfg.get("plugin_fl_version", ""),
             "SGL_KERNEL_SHIM_VERSION": stack_cfg.get("sgl_kernel_shim_version", ""),
         }
@@ -194,7 +195,7 @@ def _join_env(leaf_env: str, app_env: str) -> str:
 
 
 def _normalize_pkg_map(raw) -> dict:
-    """Normalize an apt/pip entry into {name: {} | {version?, index_url?}}.
+    """Normalize an apt/uv entry into {name: {} | {version?, index_url?}}.
 
     Accepts a mapping (name -> null | {version, index_url}) or a plain list of
     bare names. Returns an ordered dict preserving declaration order.
@@ -218,35 +219,42 @@ def _apt_packages_arg(pkgs: dict) -> str:
     return " ".join(out)
 
 
-def _pip_packages_arg(pkgs: dict) -> tuple[str, str]:
-    """Return (PIP_PACKAGES, PIP_EXTRA_INDEX_URLS) build-arg values.
+def _uv_packages_arg(pkgs: dict) -> tuple[str, str]:
+    """Return (UV_PACKAGES, UV_INDEXED_PACKAGES) build-arg values.
 
-    PIP_PACKAGES is space-joined 'name' / 'name==version'; the extra index URLs
-    are the unique index_url values in declaration order.
+    Packages split by index routing (user contract):
+      * no index_url  -> UV_PACKAGES: space-joined 'name' / 'name==version',
+        installed from the public pip mirrors (tsinghua/aliyun/tencent/163).
+      * with index_url -> UV_INDEXED_PACKAGES: space-joined 'spec|index_url'
+        tokens, each installed directly from that index (for wheels not on the
+        public mirrors, e.g. a vendor or daily index). The '|' separator is
+        safe: neither a PEP 440 requirement nor a URL contains it.
     """
-    specs = []
-    index_urls: list[str] = []
+    public_specs: list[str] = []
+    indexed_specs: list[str] = []
     for name, spec in pkgs.items():
         version = spec.get("version")
-        specs.append(f"{name}=={version}" if version else name)
+        req = f"{name}=={version}" if version else name
         index_url = spec.get("index_url")
-        if index_url and index_url not in index_urls:
-            index_urls.append(index_url)
-    return " ".join(specs), " ".join(index_urls)
+        if index_url:
+            indexed_specs.append(f"{req}|{index_url}")
+        else:
+            public_specs.append(req)
+    return " ".join(public_specs), " ".join(indexed_specs)
 
 
 def _merge_leaf_overlay(leaf: dict, overlay: dict) -> dict:
     """Merge a platform leaf with a per-app overlay.
 
     Scalars in the overlay win. `env` is newline-joined (leaf then app). `apt`
-    and `pip` maps are merged with overlay keys winning. The leaf's `apps` map
+    and `uv` maps are merged with overlay keys winning. The leaf's `apps` map
     is dropped — it is the admission list, not a stack field.
     """
     merged = {k: v for k, v in leaf.items() if k != "apps"}
     for key, value in overlay.items():
         if key == "env":
             continue  # handled explicitly below
-        if key in ("apt", "pip"):
+        if key in ("apt", "uv"):
             base = _normalize_pkg_map(merged.get(key))
             base.update(_normalize_pkg_map(value))
             merged[key] = base
@@ -254,7 +262,7 @@ def _merge_leaf_overlay(leaf: dict, overlay: dict) -> dict:
             merged[key] = value
     merged["env"] = _join_env(leaf.get("env", ""), overlay.get("env", ""))
     merged["apt"] = _normalize_pkg_map(merged.get("apt"))
-    merged["pip"] = _normalize_pkg_map(merged.get("pip"))
+    merged["uv"] = _normalize_pkg_map(merged.get("uv"))
     return merged
 
 
@@ -336,9 +344,10 @@ def build_matrix(
 
                     # apt_packages: space-joined for --build-arg APT_PACKAGES.
                     apt_packages = _apt_packages_arg(merged["apt"])
-                    # pip: additive escape hatch -> PIP_PACKAGES + extra indexes.
-                    pip_packages, pip_extra_index_urls = _pip_packages_arg(
-                        merged["pip"]
+                    # uv: additive escape hatch -> public packages (public pip
+                    # mirrors) + indexed packages (each from its own index).
+                    uv_packages, uv_indexed_packages = _uv_packages_arg(
+                        merged["uv"]
                     )
 
                     entry: dict = {
@@ -358,8 +367,8 @@ def build_matrix(
                         "flagtree_package": flagtree_package,
                         "flaggems_version": flaggems_version,
                         "apt_packages": apt_packages,
-                        "pip_packages": pip_packages,
-                        "pip_extra_index_urls": pip_extra_index_urls,
+                        "uv_packages": uv_packages,
+                        "uv_indexed_packages": uv_indexed_packages,
                         # Flat fields used by per-app verify scripts.
                         "plugin_fl_version": merged.get("plugin_fl_version", ""),
                         "flagcx_version": merged.get("flagcx_version", ""),

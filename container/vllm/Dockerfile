@@ -75,12 +75,16 @@ ARG APP_ENV=""
 # Empty = skip apt install entirely.
 ARG APT_PACKAGES=""
 
-# Additive pip escape hatch: extra packages installed on top of every
+# Additive uv escape hatch: extra packages installed on top of every
 # specialized step below, pinned by -c /tmp/protect.txt. Empty = skip.
-#   PIP_PACKAGES:         space-separated 'name' / 'name==version'.
-#   PIP_EXTRA_INDEX_URLS: space-separated extra index URLs.
-ARG PIP_PACKAGES=""
-ARG PIP_EXTRA_INDEX_URLS=""
+#   UV_PACKAGES:         space-separated 'name' / 'name==version' with no
+#                        configured index; installed from the public pip
+#                        mirrors (tsinghua -> aliyun -> tencent -> 163).
+#   UV_INDEXED_PACKAGES: space-separated 'spec|index_url' tokens; each spec is
+#                        installed directly from its own index (for wheels not
+#                        on the public mirrors, e.g. a vendor or daily index).
+ARG UV_PACKAGES=""
+ARG UV_INDEXED_PACKAGES=""
 
 # Proxy relayed as --build-arg from the workflow. ARG not ENV keeps
 # the value out of pushed image metadata.
@@ -221,25 +225,47 @@ RUN --mount=type=cache,id=flagos-uv-flagcx,target=/root/.cache/uv \
             "flagcx==${FLAGCX_VERSION}"; \
     fi
 
-# --- Extra pip packages (additive escape hatch) ---------------
+# --- Extra uv packages (additive escape hatch) ----------------
 #
 # Installed after every specialized step so extra packages layer on top
 # without reordering FlagTree/FlagGems/vLLM/plugin/flagcx. -c /tmp/protect.txt
-# keeps the torch/runtime matrix pinned. Empty PIP_PACKAGES = skip.
+# keeps the torch/runtime matrix pinned.
+#   UV_PACKAGES         -> public pip mirrors (tsinghua -> aliyun -> tencent
+#                          -> 163); the first mirror that resolves wins.
+#   UV_INDEXED_PACKAGES -> each 'spec|index_url' installed from that index.
 RUN --mount=type=cache,id=flagos-uv-extra-vllm,target=/root/.cache/uv \
-    if [ -n "${PIP_PACKAGES}" ]; then \
-        set -e; \
-        _idx=""; \
-        for u in ${PIP_EXTRA_INDEX_URLS}; do \
-            _idx="${_idx} --extra-index-url ${u}"; \
+    set -e; \
+    if [ -n "${UV_PACKAGES}" ]; then \
+        _ok=0; \
+        for _m in \
+            "https://pypi.tuna.tsinghua.edu.cn/simple" \
+            "https://mirrors.aliyun.com/pypi/simple" \
+            "https://mirrors.cloud.tencent.com/pypi/simple" \
+            "https://mirrors.163.com/pypi/simple"; do \
+            if uv pip install \
+                    --python /flagos/bin/python \
+                    --index-url "${_m}" \
+                    -c /tmp/protect.txt \
+                    ${UV_PACKAGES}; then \
+                _ok=1; break; \
+            fi; \
         done; \
-        uv pip install \
-            --python /flagos/bin/python \
-            --index-url "${FLAGOS_PYPI}" \
-            --extra-index-url "${EXTRA_PYPI}" \
-            ${_idx} \
-            -c /tmp/protect.txt \
-            ${PIP_PACKAGES}; \
+        if [ "${_ok}" -eq 0 ]; then \
+            echo "uv: all public mirrors failed for: ${UV_PACKAGES}" >&2; \
+            exit 1; \
+        fi; \
+    fi; \
+    if [ -n "${UV_INDEXED_PACKAGES}" ]; then \
+        for _tok in ${UV_INDEXED_PACKAGES}; do \
+            _spec="${_tok%%|*}"; \
+            _url="${_tok#*|}"; \
+            uv pip install \
+                --python /flagos/bin/python \
+                --index-url "${_url}" \
+                --extra-index-url "${EXTRA_PYPI}" \
+                -c /tmp/protect.txt \
+                "${_spec}"; \
+        done; \
     fi
 
 # --- App env ---------------------------------------------------

@@ -155,8 +155,8 @@ for k,v in d.items():
             --build-arg "FLAGGEMS_VERSION=${{ matrix.flaggems_version }}" \
             --build-arg "APP_ENV=${{ matrix.app_env }}" \
             --build-arg "APT_PACKAGES=${{ matrix.apt_packages }}" \
-            --build-arg "PIP_PACKAGES=${{ matrix.pip_packages }}" \
-            --build-arg "PIP_EXTRA_INDEX_URLS=${{ matrix.pip_extra_index_urls }}" \
+            --build-arg "UV_PACKAGES=${{ matrix.uv_packages }}" \
+            --build-arg "UV_INDEXED_PACKAGES=${{ matrix.uv_indexed_packages }}" \
             "${app_build_args[@]}" \
             "${proxy_args[@]}" \
             --cache-from "type=local,src=${{ matrix.docker_cache_dir }}" \

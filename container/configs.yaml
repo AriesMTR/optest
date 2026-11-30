@@ -17,7 +17,7 @@
 #
 # Published image name pattern:
 #   <registry.host>/<registry.project>/<app><app_version>-<stack>:<image_version>
-#   e.g. harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc
+#   e.g. harbor.baai.ac.cn/flaggems/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc
 #
 # image_version is computed by the workflow, not entered by hand:
 #   <build date YYYYMMDD>-<short commit id of the optest checkout>
@@ -40,7 +40,7 @@
 #                 cann9.0.0 -> runtime=cann, runtime_version=9.0.0.
 #
 # Stack key (image-tag segment): {vendor}-{backend-lowercased}-{runtime}{version}
-#   e.g. ascend-910b-cann9.0.0, nvidia-h800-cuda13.0, metax-c550-maca3.8.1.3
+#   e.g. ascend-910b-cann9.0.0, nvidia-h800-cuda13.0, metax-c550-maca3.10.1.11
 # Embedding the backend keeps two hardware models that share one runtime
 # distinct (e.g. ascend 910B and a future 910C both on cann9.0.0, or enflame
 # S60 now and L600 later): add a sibling backend under the same vendor.
@@ -52,25 +52,28 @@
 #   base_image, flagtree_package          — leaf (identical across apps)
 #   flagtree_version, flaggems_version     — leaf, override `components`
 #   env                                    — leaf (all apps) and/or apps.<app>
-#   apt, pip                               — leaf (shared) and/or apps.<app>
+#   apt, uv                                — leaf (shared) and/or apps.<app>
 #   plugin_fl_version                      — apps.<app> (vllm/sglang only)
 #   flagcx_version                         — apps.vllm (vllm only)
 #   sgl_kernel_shim_version                — apps.sglang (sglang only)
 # gen_matrix merges leaf + overlay field-by-field (overlay wins); `env` is
-# newline-joined (leaf then app), and `apt`/`pip` maps are merged (overlay
+# newline-joined (leaf then app), and `apt`/`uv` maps are merged (overlay
 # keys win).
 #
-# apt / pip escape hatch (additive; the specialized FlagTree/FlagGems/app
-# steps below are unaffected):
+# apt / uv escape hatch (additive; the specialized FlagTree/FlagGems/app
+# steps below are unaffected). Every Python install uses `uv pip install`:
 #   apt:                       # name -> null (latest) | {version}
 #     libgomp1:
 #     libopenblas-dev: {version: "0.3.21+ds-4"}
-#   pip:                       # name -> null (latest) | {version, index_url}
-#     some-helper:
-#     extra-pkg: {version: "1.2.3", index_url: "https://..."}
-# A plain list (apt: [a, b]) is also accepted. apt mirrors (tsinghua ->
-# aliyun -> tencent -> 163 -> default) are hardcoded in the Dockerfiles, not
-# configured here.
+#   uv:                        # name -> null (latest) | {version, index_url}
+#     some-helper:             # no index_url -> public pip mirrors
+#     extra-pkg: {version: "1.2.3", index_url: "https://..."}  # from that index
+# A uv package with no index_url installs from the public pip mirrors
+# (tsinghua -> aliyun -> tencent -> 163); a package with an index_url installs
+# directly from that index, for wheels not on the public mirrors (e.g. a vendor
+# or daily index). A plain list (apt: [a, b]) is also accepted. apt mirrors
+# (tsinghua -> aliyun -> tencent -> 163 -> default) are hardcoded in the
+# Dockerfiles, not configured here.
 #
 # Two-layer version model:
 #   baked:     FlagTree / FlagGems / plugin-fl versions here are installed at
@@ -86,7 +89,7 @@
 
 registry:
   host: harbor.baai.ac.cn
-  project: flagos-optest
+  project: flaggems
 
 # Base Nexus for all package indexes.
 pypi:
@@ -114,7 +117,8 @@ apps:
   megatron:
     version: "0.18.2+0.3.0"
   # sglang repacked wheel as sglang=={version}+flagos. plugin_fl_version is the
-  # sglang-plugin-FL git ref; sgl_kernel_shim_version is the shim on the index.
+  # sglang-fl wheel version on the vendor index; sgl_kernel_shim_version is the
+  # sgl-kernel-shim version on the vendor index.
   sglang:
     version: "0.5.18"
 
@@ -144,14 +148,15 @@ platforms:
 
   metax:
     C550:
-      maca3.8.1.3:
-        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-metax-maca3.8.1.3:2.3.0
+      maca3.10.1.11:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-metax-maca3.10.1.11:2.3.0
         flagtree_package: flagtree-metax
         # Platform-wide: required on every metax app image.
         env: "MACA_DIRECT_DISPATCH=1\nFLAGTREE_BACKEND=metax"
         apps:
           vllm:
-            plugin_fl_version: "0.3.0"
+            # Generic vLLM 0.32 FL plugin (shared with nvidia/ascend/iluvatar).
+            plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
           megatron: {}
           sglang: {}
 
@@ -164,7 +169,10 @@ platforms:
           vllm:
             plugin_fl_version: "0.3.0"
           megatron: {}
-          sglang: {}
+          sglang:
+            # sglang-fl wheel + sgl-kernel-shim on flagos-pypi-hygon.
+            plugin_fl_version: "0.1.dev1+g440208beb"
+            sgl_kernel_shim_version: "0.5.18"
 
   mthreads:
     MTT-S5000:

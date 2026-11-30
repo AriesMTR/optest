@@ -49,8 +49,9 @@ ARG SGLANG_VERSION=0.5.18
 ARG FLAGOS_PYPI=""
 ARG FLAGOS_PYPI_DAILY="https://resource.flagos.net/repository/flagos-pypi-daily/simple"
 ARG EXTRA_PYPI="https://mirrors.cloud.tencent.com/pypi/simple"
+# sglang-fl wheel version on the vendor index (full PEP 440, local segment
+# included, e.g. 0.1.dev1+g440208beb). Empty = skip.
 ARG SGLANG_FL_VERSION=""
-ARG SGLANG_FL_REPO="https://github.com/flagos-ai/sglang-plugin-FL.git"
 ARG SGL_KERNEL_SHIM_VERSION=""
 ARG FLAGTREE_VERSION=""
 ARG FLAGTREE_PACKAGE="flagtree"
@@ -62,12 +63,16 @@ ARG APP_ENV=""
 # Empty = skip apt install entirely.
 ARG APT_PACKAGES=""
 
-# Additive pip escape hatch: extra packages installed on top of every
+# Additive uv escape hatch: extra packages installed on top of every
 # specialized step below, pinned by -c /tmp/protect.txt. Empty = skip.
-#   PIP_PACKAGES:         space-separated 'name' / 'name==version'.
-#   PIP_EXTRA_INDEX_URLS: space-separated extra index URLs.
-ARG PIP_PACKAGES=""
-ARG PIP_EXTRA_INDEX_URLS=""
+#   UV_PACKAGES:         space-separated 'name' / 'name==version' with no
+#                        configured index; installed from the public pip
+#                        mirrors (tsinghua -> aliyun -> tencent -> 163).
+#   UV_INDEXED_PACKAGES: space-separated 'spec|index_url' tokens; each spec is
+#                        installed directly from its own index (for wheels not
+#                        on the public mirrors, e.g. a vendor or daily index).
+ARG UV_PACKAGES=""
+ARG UV_INDEXED_PACKAGES=""
 
 ARG http_proxy=
 ARG https_proxy=
@@ -192,51 +197,62 @@ RUN --mount=type=cache,id=flagos-uv-sgl-kernel-shim,target=/root/.cache/uv \
             "sgl-kernel-shim==${SGL_KERNEL_SHIM_VERSION}"; \
     fi
 
-# --- sglang-plugin-fl (clone + build in-container) ------------
+# --- sglang-fl (published wheel on the vendor index) ----------
 #
-# Not on any index: clone at SGLANG_FL_VERSION and build pure-Python wheel
-# inside the container the same way the from-scratch verify path does.
+# The FL acceleration layer ships as the sglang-fl wheel on the vendor index.
+# The full version (local segment included) is pinned — PEP 440 ignores the
+# local label in a bare == so a shortened pin would match another build.
 RUN --mount=type=cache,id=flagos-uv-sglang-fl,target=/root/.cache/uv \
     if [ -n "${SGLANG_FL_VERSION}" ]; then \
-        rm -rf /tmp/sglang-plugin-FL /tmp/sglang-fl-wheels; \
-        git clone --depth 1 --branch "${SGLANG_FL_VERSION}" \
-            "${SGLANG_FL_REPO}" /tmp/sglang-plugin-FL; \
-        mkdir -p /tmp/sglang-fl-wheels; \
-        cd /tmp/sglang-plugin-FL && \
-        pip wheel . --no-deps \
-            --index-url "${FLAGOS_PYPI}" \
-            --extra-index-url "${EXTRA_PYPI}" \
-            -w /tmp/sglang-fl-wheels; \
-        cd /tmp && \
         uv pip install \
             --python /flagos/bin/python \
             --index-url "${FLAGOS_PYPI}" \
             --extra-index-url "${EXTRA_PYPI}" \
             -c /tmp/protect.txt \
-            /tmp/sglang-fl-wheels/sglang_fl-*.whl; \
-        rm -rf /tmp/sglang-plugin-FL /tmp/sglang-fl-wheels; \
+            "sglang-fl==${SGLANG_FL_VERSION}"; \
     fi
 
-# --- Extra pip packages (additive escape hatch) ---------------
+# --- Extra uv packages (additive escape hatch) ----------------
 #
 # Installed after every specialized step so extra packages layer on top
 # without reordering FlagTree/FlagGems/sglang/sgl-kernel/sglang-fl.
 # -c /tmp/protect.txt keeps the torch/runtime matrix pinned.
-# Empty PIP_PACKAGES = skip.
+#   UV_PACKAGES         -> public pip mirrors (tsinghua -> aliyun -> tencent
+#                          -> 163); the first mirror that resolves wins.
+#   UV_INDEXED_PACKAGES -> each 'spec|index_url' installed from that index.
 RUN --mount=type=cache,id=flagos-uv-extra-sglang,target=/root/.cache/uv \
-    if [ -n "${PIP_PACKAGES}" ]; then \
-        set -e; \
-        _idx=""; \
-        for u in ${PIP_EXTRA_INDEX_URLS}; do \
-            _idx="${_idx} --extra-index-url ${u}"; \
+    set -e; \
+    if [ -n "${UV_PACKAGES}" ]; then \
+        _ok=0; \
+        for _m in \
+            "https://pypi.tuna.tsinghua.edu.cn/simple" \
+            "https://mirrors.aliyun.com/pypi/simple" \
+            "https://mirrors.cloud.tencent.com/pypi/simple" \
+            "https://mirrors.163.com/pypi/simple"; do \
+            if uv pip install \
+                    --python /flagos/bin/python \
+                    --index-url "${_m}" \
+                    -c /tmp/protect.txt \
+                    ${UV_PACKAGES}; then \
+                _ok=1; break; \
+            fi; \
         done; \
-        uv pip install \
-            --python /flagos/bin/python \
-            --index-url "${FLAGOS_PYPI}" \
-            --extra-index-url "${EXTRA_PYPI}" \
-            ${_idx} \
-            -c /tmp/protect.txt \
-            ${PIP_PACKAGES}; \
+        if [ "${_ok}" -eq 0 ]; then \
+            echo "uv: all public mirrors failed for: ${UV_PACKAGES}" >&2; \
+            exit 1; \
+        fi; \
+    fi; \
+    if [ -n "${UV_INDEXED_PACKAGES}" ]; then \
+        for _tok in ${UV_INDEXED_PACKAGES}; do \
+            _spec="${_tok%%|*}"; \
+            _url="${_tok#*|}"; \
+            uv pip install \
+                --python /flagos/bin/python \
+                --index-url "${_url}" \
+                --extra-index-url "${EXTRA_PYPI}" \
+                -c /tmp/protect.txt \
+                "${_spec}"; \
+        done; \
     fi
 
 # --- App env ---------------------------------------------------

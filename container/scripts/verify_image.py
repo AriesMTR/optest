@@ -38,7 +38,7 @@ Exit code:
 
 Usage:
     python container/scripts/verify_image.py \\
-        --image harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:1.0.0 \\
+        --image harbor.baai.ac.cn/flaggems/vllm0.32.0-ascend-910b-cann9.0.0:1.0.0 \\
         --app vllm \\
         --stack ascend-910b-cann9.0.0 \\
         --vendor ascend \\

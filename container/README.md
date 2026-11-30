@@ -56,7 +56,7 @@ Embedding the backend keeps two hardware models that share one runtime
 distinct — e.g. ascend 910B and a future 910C both on `cann9.0.0`, or enflame
 S60 now and L600 later. Add a sibling backend under the same vendor.
 
-Examples: `ascend-910b-cann9.0.0`, `metax-c550-maca3.8.1.3`,
+Examples: `ascend-910b-cann9.0.0`, `metax-c550-maca3.10.1.11`,
 `nvidia-h800-cuda13.0`
 
 ## Platform hierarchy in configs.yaml
@@ -87,7 +87,7 @@ and `output_base_dir`, so each build reuses the backend's own runner.
 App admission is by key presence: an app listed under a leaf's `apps:` map is
 built for that platform; omit it to skip (e.g. thead builds `megatron` only).
 `gen_matrix.py` merges leaf + per-app overlay field-by-field (overlay wins);
-`env` is newline-joined (leaf then app), and `apt`/`pip` maps are merged with
+`env` is newline-joined (leaf then app), and `apt`/`uv` maps are merged with
 overlay keys winning.
 
 Field placement:
@@ -97,7 +97,7 @@ Field placement:
 | `base_image`, `flagtree_package` | leaf | identical across apps on that platform |
 | `flagtree_version`, `flaggems_version` | leaf | override the global `components` defaults |
 | `env` | leaf and/or `apps.<app>` | leaf = all apps; app = app-specific |
-| `apt`, `pip` | leaf and/or `apps.<app>` | leaf = shared; app = app additions |
+| `apt`, `uv` | leaf and/or `apps.<app>` | leaf = shared; app = app additions |
 | `plugin_fl_version` | `apps.<app>` | vllm/sglang only |
 | `flagcx_version` | `apps.vllm` | vllm only |
 | `sgl_kernel_shim_version` | `apps.sglang` | sglang only |
@@ -105,29 +105,37 @@ Field placement:
 Adding a second backend for the same vendor (e.g. a 910C leaf alongside 910B)
 only requires a new entry under that vendor with its own `apps:` map.
 
-## apt / pip escape hatch
+## apt / uv escape hatch
 
-`apt` and `pip` are **additive** escape hatches — they install on top of the
+`apt` and `uv` are **additive** escape hatches — they install on top of the
 specialized FlagTree/FlagGems/app steps without reordering them. Both accept a
-map (name → `null` for latest, or `{...}`) or a plain list of bare names.
+map (name → `null` for latest, or `{...}`) or a plain list of bare names. Every
+Python install runs through `uv pip install`.
 
 ```yaml
         apt:                      # system packages via apt-get
           libgomp1:               # latest
           libopenblas-dev: {version: "0.3.21+ds-4"}
-        pip:                      # extra Python packages via uv pip install
-          some-helper:            # latest from the vendor index
-          extra-pkg: {version: "1.2.3", index_url: "https://..."}
+        uv:                       # extra Python packages via uv pip install
+          some-helper:            # no index_url -> public pip mirrors
+          extra-pkg: {version: "1.2.3", index_url: "https://..."}  # that index
 ```
 
-apt packages install before `uv pip install`; the Dockerfiles try Chinese
-mirrors in order (tsinghua → aliyun → tencent → 163) and fall back to the
-image default sources if all fail (mirrors are hardcoded in the Dockerfile,
-not configured here). pip packages install after every specialized step, with
-`-c /tmp/protect.txt` so the torch/runtime matrix stays pinned; each
-`index_url` is added as an extra index URL.
+apt packages install before the `uv` step; the Dockerfiles try Chinese mirrors
+in order (tsinghua → aliyun → tencent → 163) and fall back to the image default
+sources if all fail (mirrors are hardcoded in the Dockerfile, not configured
+here). uv packages install after every specialized step, with
+`-c /tmp/protect.txt` so the torch/runtime matrix stays pinned. Index routing
+follows `index_url`:
 
-Put `apt`/`pip` at the leaf for all apps on a platform, or under `apps.<app>`
+- **No `index_url`** → installed from the public pip mirrors (same
+  tsinghua → aliyun → tencent → 163 fallback order); the first mirror that
+  resolves the package wins.
+- **With `index_url`** → installed directly from that index (tencent as a
+  dependency fallback). Use this for wheels not on the public mirrors — a
+  vendor index (`flagos-pypi-<vendor>`) or the daily index.
+
+Put `apt`/`uv` at the leaf for all apps on a platform, or under `apps.<app>`
 for one app. Omit both when no extras are needed.
 
 ## Two-layer version model
@@ -197,9 +205,9 @@ Example: `container/verify/flaggems/ascend-910b-cann9.0.0.json`.
 
 ## Published image location
 
-`harbor.baai.ac.cn/flagos-optest/<app><app_version>-<stack>:<image_version>`
+`harbor.baai.ac.cn/flaggems/<app><app_version>-<stack>:<image_version>`
 
-Example: `harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc8`
+Example: `harbor.baai.ac.cn/flaggems/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc8`
 
 ## Updating backend container_image references
 
@@ -208,7 +216,7 @@ relevant backend YAML:
 
 ```yaml
 # .github/configs/backends/910B.yaml
-container_image: harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc8
+container_image: harbor.baai.ac.cn/flaggems/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc8
 ```
 
 For repos that override per-backend images in `repos.yaml`
