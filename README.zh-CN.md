@@ -116,7 +116,7 @@ flagos-optest /path/to/operator-library \
 | `--gpus 0,1` | 选择设备 ID。使用 `--gpus all` 可使用 PyTorch 检测到的所有设备。默认值：`0`。 |
 | `--stages stable,beta` | 选择清单阶段。支持 `alpha`、`beta`、`stable`、`all` 和 `removed`。默认值：`stable`。 |
 | `--output-dir DIR` | 结果目录。相对路径以目标仓库为基准解析。默认值：`logs_results_YYYYMMDD_HHMM`。 |
-| `--timeout SECONDS` | 每个精度或性能子进程的超时时间。默认值：`1800` 秒。 |
+| `--timeout SECONDS` | 每个精度或性能子进程的超时时间。默认值：`1800` 秒。可通过测试文件中的 `@pytest.mark.op_timeout(seconds)` 在算子级别覆盖。 |
 | `--dump-output` | 保留每个精度和基准测试子进程的 stdout 与 stderr。 |
 | `--quick` | 要求目标测试使用精简的参数组合。 |
 | `--color auto\|always\|never` | 控制 ANSI 彩色输出。默认值：`auto`。 |
@@ -146,6 +146,39 @@ flagos-optest --op-list-file ops.txt --exclude-op-list-file unsupported.txt
 
 # Resume a list from the operator named "mul".
 flagos-optest --start mul --stages all --gpus 0
+```
+
+### 算子级别超时控制
+
+单个算子可以通过在测试文件中添加 `@pytest.mark.op_timeout(seconds)` 装饰器来覆盖全局 `--timeout` 值：
+
+```python
+# tests/test_grouped_topk.py
+import pytest
+
+
+@pytest.mark.op_timeout(7200)  # 此算子需要 7200 秒
+@pytest.mark.grouped_topk
+def test_grouped_topk_accuracy(): ...
+```
+
+```python
+# benchmark/test_grouped_topk.py
+import pytest
+
+
+@pytest.mark.op_timeout(9000)  # 性能测试可能需要更长时间
+@pytest.mark.grouped_topk
+def test_grouped_topk_performance(): ...
+```
+
+**超时优先级（从高到低）：**
+1. 测试文件中的 `@pytest.mark.op_timeout(seconds)`（算子级别）
+2. 命令行参数 `--timeout SECONDS`（全局）
+3. 默认值：1800 秒
+
+精度测试（`tests/test_<op>.py`）和性能基准测试（`benchmark/test_<op>.py`）可以使用不同的超时值。如果没有 marker，算子将使用全局超时设置。
+
 ```
 
 显式包含和排除列表会在保持原始顺序的同时去重。排除项使用区分大小写的精确算子 ID 匹配。

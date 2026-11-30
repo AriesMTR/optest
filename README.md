@@ -124,7 +124,7 @@ Common options:
 | `--gpus 0,1` | Select device IDs. Use `--gpus all` to use every device detected by PyTorch. Default: `0`. |
 | `--stages stable,beta` | Select inventory stages. Supported values are `alpha`, `beta`, `stable`, `all`, and `removed`. Default: `stable`. |
 | `--output-dir DIR` | Result directory. Relative paths are resolved from the target repository. Default: `logs_results_YYYYMMDD_HHMM`. |
-| `--timeout SECONDS` | Timeout for each accuracy or performance subprocess. Default: `1800` seconds. |
+| `--timeout SECONDS` | Timeout for each accuracy or performance subprocess. Default: `1800` seconds. Can be overridden per-operator using `@pytest.mark.op_timeout(seconds)` in test files. |
 | `--dump-output` | Preserve each accuracy and benchmark subprocess's stdout and stderr. |
 | `--quick` | Ask the target tests to use reduced parameter combinations. |
 | `--color auto\|always\|never` | Control ANSI color output. Default: `auto`. |
@@ -154,6 +154,42 @@ flagos-optest --op-list-file ops.txt --exclude-op-list-file unsupported.txt
 
 # Resume a list from the operator named "mul".
 flagos-optest --start mul --stages all --gpus 0
+```
+
+### Per-Operator Timeout Control
+
+Individual operators can override the global `--timeout` value by adding the
+`@pytest.mark.op_timeout(seconds)` decorator in their test files:
+
+```python
+# tests/test_grouped_topk.py
+import pytest
+
+
+@pytest.mark.op_timeout(7200)  # This operator needs 7200 seconds
+@pytest.mark.grouped_topk
+def test_grouped_topk_accuracy(): ...
+```
+
+```python
+# benchmark/test_grouped_topk.py
+import pytest
+
+
+@pytest.mark.op_timeout(9000)  # Performance test may need more time
+@pytest.mark.grouped_topk
+def test_grouped_topk_performance(): ...
+```
+
+**Timeout priority (highest to lowest):**
+1. `@pytest.mark.op_timeout(seconds)` in the test file (per-operator)
+2. `--timeout SECONDS` command-line argument (global)
+3. Default: 1800 seconds
+
+Accuracy tests (`tests/test_<op>.py`) and performance benchmarks
+(`benchmark/test_<op>.py`) can use different timeout values. If no marker is
+present, the operator uses the global timeout.
+
 ```
 
 Explicit include and exclude lists are deduplicated while preserving their

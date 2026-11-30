@@ -920,6 +920,80 @@ def op_marker(op):
     return stripped
 
 
+def get_op_timeout_from_tests(op):
+    """
+    Read op_timeout marker from the operator's test file.
+    Returns timeout in seconds, or None if no marker is found.
+    """
+    test_file = ROOT / "tests" / f"test_{op}.py"
+    if not test_file.exists():
+        return None
+
+    try:
+        import ast
+
+        source = test_file.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+
+        # Look for @pytest.mark.op_timeout(N) decorators
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef):
+                for decorator in node.decorator_list:
+                    if (
+                        isinstance(decorator, ast.Call)
+                        and isinstance(decorator.func, ast.Attribute)
+                        and isinstance(decorator.func.value, ast.Attribute)
+                        and decorator.func.value.attr == "mark"
+                        and decorator.func.attr == "op_timeout"
+                        and decorator.args
+                    ):
+                        # Found @pytest.mark.op_timeout(seconds)
+                        if isinstance(decorator.args[0], ast.Constant):
+                            value = decorator.args[0].value
+                            if isinstance(value, int):
+                                return value
+        return None
+    except Exception:
+        return None
+
+
+def get_op_timeout_from_benchmark(op):
+    """
+    Read op_timeout marker from the operator's benchmark file.
+    Returns timeout in seconds, or None if no marker is found.
+    """
+    benchmark_file = ROOT / "benchmark" / f"test_{op}.py"
+    if not benchmark_file.exists():
+        return None
+
+    try:
+        import ast
+
+        source = benchmark_file.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+
+        # Look for @pytest.mark.op_timeout(N) decorators
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef):
+                for decorator in node.decorator_list:
+                    if (
+                        isinstance(decorator, ast.Call)
+                        and isinstance(decorator.func, ast.Attribute)
+                        and isinstance(decorator.func.value, ast.Attribute)
+                        and decorator.func.value.attr == "mark"
+                        and decorator.func.attr == "op_timeout"
+                        and decorator.args
+                    ):
+                        # Found @pytest.mark.op_timeout(seconds)
+                        if isinstance(decorator.args[0], ast.Constant):
+                            value = decorator.args[0].value
+                            if isinstance(value, int):
+                                return value
+        return None
+    except Exception:
+        return None
+
+
 def run_accuracy_q(gpu_id, op):
     """Run accuracy test for one op. Returns result dict."""
     env = get_env(str(gpu_id))
@@ -943,12 +1017,18 @@ def run_accuracy_q(gpu_id, op):
     op_dir = CFG.output_dir.joinpath(op)
     ensure_dir(op_dir)
     dur = time.time()
+
+    # Try to get op-specific timeout from marker
+    op_timeout = get_op_timeout_from_tests(op)
+    if op_timeout is None:
+        op_timeout = CFG.timeout
+
     code = run_cmd(
         op,
         cmd,
         cwd=ROOT,
         env=env,
-        timeout=CFG.timeout,
+        timeout=op_timeout,
         flavor="accuracy",
     )
     dur = time.time() - dur
@@ -1011,12 +1091,18 @@ def run_benchmark_q(gpu_id, op):
     )
     if getattr(CFG, "base_data", None):
         cmd += f" --base-data={shlex.quote(CFG.base_data)}"
+
+    # Try to get op-specific timeout from marker
+    op_timeout = get_op_timeout_from_benchmark(op)
+    if op_timeout is None:
+        op_timeout = CFG.timeout
+
     code = run_cmd(
         op,
         cmd,
         cwd=ROOT,
         env=env,
-        timeout=CFG.timeout,
+        timeout=op_timeout,
         flavor="performance",
     )
     dur = time.time() - dur

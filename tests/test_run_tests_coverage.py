@@ -1686,3 +1686,437 @@ def test_worker_attaches_tle_label(tmp_path, monkeypatch):
         run_tests.worker_proc(0, work, display)
     records = _checkpoint_records(config.output_dir / "summary0.jsonl")
     assert records[1]["result"]["labels"] == ["tle"]
+
+
+def test_get_op_timeout_from_tests(tmp_path, monkeypatch):
+    """Test reading op_timeout marker from test files."""
+    monkeypatch.setattr(run_tests, "ROOT", tmp_path)
+
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+
+    # Test 1: File with op_timeout marker
+    test_with_marker = tests_dir / "test_slow_op.py"
+    test_with_marker.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout(7200)
+@pytest.mark.slow_op
+def test_slow_op_accuracy():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_tests("slow_op") == 7200
+
+    # Test 2: File without marker
+    test_no_marker = tests_dir / "test_fast_op.py"
+    test_no_marker.write_text(
+        """
+import pytest
+
+@pytest.mark.fast_op
+def test_fast_op_accuracy():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_tests("fast_op") is None
+
+    # Test 3: File does not exist
+    assert run_tests.get_op_timeout_from_tests("nonexistent_op") is None
+
+    # Test 4: Malformed file (parse error should be caught)
+    test_malformed = tests_dir / "test_bad_op.py"
+    test_malformed.write_text("this is not valid python @#$%", encoding="utf-8")
+    assert run_tests.get_op_timeout_from_tests("bad_op") is None
+
+    # Test 5: Marker with non-int value (string)
+    test_wrong_type = tests_dir / "test_wrong_type_op.py"
+    test_wrong_type.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout("not_a_number")
+@pytest.mark.wrong_type_op
+def test_wrong_type_op_accuracy():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_tests("wrong_type_op") is None
+
+    # Test 6: Multiple functions, first has wrong type, second has correct int
+    test_multiple = tests_dir / "test_multi_func_op.py"
+    test_multiple.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout("wrong")
+@pytest.mark.multi_func_op
+def test_multi_func_op_first():
+    pass
+
+@pytest.mark.op_timeout(4500)
+@pytest.mark.multi_func_op
+def test_multi_func_op_second():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_tests("multi_func_op") == 4500
+
+    # Test 7: Marker with variable (not a constant), then another function with valid int
+    # This covers the branch where ast.Constant check fails and continues to next node
+    test_variable = tests_dir / "test_var_timeout_op.py"
+    test_variable.write_text(
+        """
+import pytest
+
+TIMEOUT_VAR = 3600
+
+@pytest.mark.op_timeout(TIMEOUT_VAR)
+@pytest.mark.var_timeout_op
+def test_var_timeout_op_first():
+    pass
+
+@pytest.mark.op_timeout(5500)
+@pytest.mark.var_timeout_op
+def test_var_timeout_op_second():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_tests("var_timeout_op") == 5500
+
+
+def test_get_op_timeout_from_benchmark(tmp_path, monkeypatch):
+    """Test reading op_timeout marker from benchmark files."""
+    monkeypatch.setattr(run_tests, "ROOT", tmp_path)
+
+    benchmark_dir = tmp_path / "benchmark"
+    benchmark_dir.mkdir()
+
+    # Test 1: File with op_timeout marker
+    bench_with_marker = benchmark_dir / "test_heavy_op.py"
+    bench_with_marker.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout(9000)
+@pytest.mark.heavy_op
+def test_heavy_op_performance():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_benchmark("heavy_op") == 9000
+
+    # Test 2: File without marker
+    bench_no_marker = benchmark_dir / "test_light_op.py"
+    bench_no_marker.write_text(
+        """
+import pytest
+
+@pytest.mark.light_op
+def test_light_op_performance():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_benchmark("light_op") is None
+
+    # Test 3: File does not exist
+    assert run_tests.get_op_timeout_from_benchmark("missing_op") is None
+
+    # Test 4: Malformed file
+    bench_malformed = benchmark_dir / "test_broken_op.py"
+    bench_malformed.write_text("syntax error !!!", encoding="utf-8")
+    assert run_tests.get_op_timeout_from_benchmark("broken_op") is None
+
+    # Test 5: Marker with non-int value (float)
+    bench_wrong_type = benchmark_dir / "test_float_timeout_op.py"
+    bench_wrong_type.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout(123.45)
+@pytest.mark.float_timeout_op
+def test_float_timeout_op_performance():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_benchmark("float_timeout_op") is None
+
+    # Test 6: Multiple functions, first has wrong type, second has correct int
+    bench_multiple = benchmark_dir / "test_multi_bench_op.py"
+    bench_multiple.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout(999.99)
+@pytest.mark.multi_bench_op
+def test_multi_bench_op_first():
+    pass
+
+@pytest.mark.op_timeout(6000)
+@pytest.mark.multi_bench_op
+def test_multi_bench_op_second():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_benchmark("multi_bench_op") == 6000
+
+    # Test 7: Marker with expression (not a constant), then another function with valid int
+    # This covers the branch where ast.Constant check fails and continues to next node
+    bench_expression = benchmark_dir / "test_expr_timeout_op.py"
+    bench_expression.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout(60 * 100)
+@pytest.mark.expr_timeout_op
+def test_expr_timeout_op_first():
+    pass
+
+@pytest.mark.op_timeout(7500)
+@pytest.mark.expr_timeout_op
+def test_expr_timeout_op_second():
+    pass
+""",
+        encoding="utf-8",
+    )
+    assert run_tests.get_op_timeout_from_benchmark("expr_timeout_op") == 7500
+
+
+def test_run_accuracy_q_uses_op_timeout(tmp_path, monkeypatch):
+    """Test that run_accuracy_q applies operator-specific timeout."""
+    monkeypatch.setattr(run_tests, "ROOT", tmp_path)
+
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+
+    # Create a test file with timeout marker
+    test_file = tests_dir / "test_custom_timeout_op.py"
+    test_file.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout(5000)
+@pytest.mark.custom_timeout_op
+def test_custom_timeout_op_accuracy():
+    pass
+""",
+        encoding="utf-8",
+    )
+
+    # Mock CFG
+    cfg = types.SimpleNamespace(
+        timeout=1800,
+        output_dir=tmp_path / "output",
+        skip_cpu_tests=set(),
+        quick=False,
+        dump_output=False,
+    )
+    cfg.output_dir.mkdir()
+    monkeypatch.setattr(run_tests, "CFG", cfg)
+
+    # Mock run_cmd to capture the timeout value
+    captured_timeout = []
+
+    def mock_run_cmd(op, cmd, cwd, env, timeout, flavor):
+        captured_timeout.append(timeout)
+        return 0
+
+    monkeypatch.setattr(run_tests, "run_cmd", mock_run_cmd)
+    monkeypatch.setattr(run_tests, "get_env", lambda gpu: {})
+    monkeypatch.setattr(
+        run_tests,
+        "parse_accuracy_data",
+        lambda f: {
+            "status": "Passed",
+            "total": 1,
+            "passed": 1,
+            "failed": 0,
+            "skipped": 0,
+            "errors": 0,
+        },
+    )
+
+    # Run the function
+    run_tests.run_accuracy_q(0, "custom_timeout_op")
+
+    # Verify custom timeout was used
+    assert len(captured_timeout) == 1
+    assert captured_timeout[0] == 5000
+
+
+def test_run_accuracy_q_uses_global_timeout_when_no_marker(tmp_path, monkeypatch):
+    """Test that run_accuracy_q uses global timeout when no marker present."""
+    monkeypatch.setattr(run_tests, "ROOT", tmp_path)
+
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+
+    # Create a test file without timeout marker
+    test_file = tests_dir / "test_default_op.py"
+    test_file.write_text(
+        """
+import pytest
+
+@pytest.mark.default_op
+def test_default_op_accuracy():
+    pass
+""",
+        encoding="utf-8",
+    )
+
+    # Mock CFG with global timeout
+    cfg = types.SimpleNamespace(
+        timeout=3600,
+        output_dir=tmp_path / "output",
+        skip_cpu_tests=set(),
+        quick=False,
+        dump_output=False,
+    )
+    cfg.output_dir.mkdir()
+    monkeypatch.setattr(run_tests, "CFG", cfg)
+
+    # Mock run_cmd to capture timeout
+    captured_timeout = []
+
+    def mock_run_cmd(op, cmd, cwd, env, timeout, flavor):
+        captured_timeout.append(timeout)
+        return 0
+
+    monkeypatch.setattr(run_tests, "run_cmd", mock_run_cmd)
+    monkeypatch.setattr(run_tests, "get_env", lambda gpu: {})
+    monkeypatch.setattr(
+        run_tests,
+        "parse_accuracy_data",
+        lambda f: {
+            "status": "Passed",
+            "total": 1,
+            "passed": 1,
+            "failed": 0,
+            "skipped": 0,
+            "errors": 0,
+        },
+    )
+
+    # Run the function
+    run_tests.run_accuracy_q(0, "default_op")
+
+    # Verify global timeout was used
+    assert len(captured_timeout) == 1
+    assert captured_timeout[0] == 3600
+
+
+def test_run_benchmark_q_uses_op_timeout(tmp_path, monkeypatch):
+    """Test that run_benchmark_q applies operator-specific timeout."""
+    monkeypatch.setattr(run_tests, "ROOT", tmp_path)
+
+    benchmark_dir = tmp_path / "benchmark"
+    benchmark_dir.mkdir()
+
+    # Create benchmark file with timeout marker
+    bench_file = benchmark_dir / "test_perf_op.py"
+    bench_file.write_text(
+        """
+import pytest
+
+@pytest.mark.op_timeout(8000)
+@pytest.mark.perf_op
+def test_perf_op_performance():
+    pass
+""",
+        encoding="utf-8",
+    )
+
+    # Mock CFG
+    cfg = types.SimpleNamespace(
+        timeout=1800,
+        output_dir=tmp_path / "output",
+        base_data=None,
+    )
+    cfg.output_dir.mkdir()
+    monkeypatch.setattr(run_tests, "CFG", cfg)
+
+    # Mock run_cmd to capture timeout
+    captured_timeout = []
+
+    def mock_run_cmd(op, cmd, cwd, env, timeout, flavor):
+        captured_timeout.append(timeout)
+        return 0
+
+    monkeypatch.setattr(run_tests, "run_cmd", mock_run_cmd)
+    monkeypatch.setattr(run_tests, "get_env", lambda gpu: {})
+    monkeypatch.setattr(
+        run_tests,
+        "parse_perf_data",
+        lambda op, f, speedup_source: {"status": "Passed"},
+    )
+    monkeypatch.setattr(run_tests, "invalid_latency_cases", lambda data: [])
+
+    # Run the function
+    run_tests.run_benchmark_q(0, "perf_op")
+
+    # Verify custom timeout was used
+    assert len(captured_timeout) == 1
+    assert captured_timeout[0] == 8000
+
+
+def test_run_benchmark_q_uses_global_timeout_when_no_marker(tmp_path, monkeypatch):
+    """Test that run_benchmark_q uses global timeout when no marker present."""
+    monkeypatch.setattr(run_tests, "ROOT", tmp_path)
+
+    benchmark_dir = tmp_path / "benchmark"
+    benchmark_dir.mkdir()
+
+    # Create benchmark file without timeout marker
+    bench_file = benchmark_dir / "test_standard_op.py"
+    bench_file.write_text(
+        """
+import pytest
+
+@pytest.mark.standard_op
+def test_standard_op_performance():
+    pass
+""",
+        encoding="utf-8",
+    )
+
+    # Mock CFG
+    cfg = types.SimpleNamespace(
+        timeout=2400,
+        output_dir=tmp_path / "output",
+        base_data=None,
+    )
+    cfg.output_dir.mkdir()
+    monkeypatch.setattr(run_tests, "CFG", cfg)
+
+    # Mock run_cmd to capture timeout
+    captured_timeout = []
+
+    def mock_run_cmd(op, cmd, cwd, env, timeout, flavor):
+        captured_timeout.append(timeout)
+        return 0
+
+    monkeypatch.setattr(run_tests, "run_cmd", mock_run_cmd)
+    monkeypatch.setattr(run_tests, "get_env", lambda gpu: {})
+    monkeypatch.setattr(
+        run_tests,
+        "parse_perf_data",
+        lambda op, f, speedup_source: {"status": "Passed"},
+    )
+    monkeypatch.setattr(run_tests, "invalid_latency_cases", lambda data: [])
+
+    # Run the function
+    run_tests.run_benchmark_q(0, "standard_op")
+
+    # Verify global timeout was used
+    assert len(captured_timeout) == 1
+    assert captured_timeout[0] == 2400
