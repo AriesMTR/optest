@@ -430,9 +430,10 @@ jobs:
           # Install FlagAttention from the checked-out target directory with test
           # and nvidia extras. The nvidia extra provides flash-linear-attention
           # (fla package), flash-moba, and flash-attn-4, which baseline operators
-          # depend on.
+          # depend on. Use --no-build-isolation so flash-moba can access the
+          # already-installed torch during its build (required by its setup.py).
           cd "${GITHUB_WORKSPACE}/target"
-          python3 -m pip install -e .[test,nvidia]
+          python3 -m pip install --no-build-isolation -e .[test,nvidia]
 
           echo "[Deps] Verifying FlagAttention installation"
           python3 -c "import flag_attn; print('flag_attn OK')"
