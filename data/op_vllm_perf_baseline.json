@@ -154270,5 +154270,4091 @@
         }
       }
     }
+  },
+  "build_flashinfer_mixed_sparse_indices": {
+    "label": {
+      "vllm": "0.32.0"
+    },
+    "native_api": "ops.build_flashinfer_mixed_sparse_indices",
+    "shapes": {
+      "['swa_decode1']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "swa_decode1"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  1,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": null,
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  2
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  1,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": null,
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 1
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "swa_decode1",
+              "d": 1,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": null,
+              "r": 1,
+              "local": false,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": true,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 27.823999524116516,
+          "latency_ms": 0.027823999524116516,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 8448.0,
+          "U_cuda": 0.002282,
+          "U_tensor": 0.0,
+          "U_mem": 0.086081,
+          "U_bottle_neck": 0.086081,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 8448.0,
+              "U_cuda": 0.002282,
+              "U_tensor": 0.0,
+              "U_mem": 0.086081,
+              "T_us": 27.823999524116516
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['swa_prefill128']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "swa_prefill128"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  0,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": null,
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  128,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  2
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  1,
+                  4
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  4,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": null,
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 1
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  128,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "swa_prefill128",
+              "d": 0,
+              "q": [
+                128
+              ],
+              "w": 128,
+              "kp": 0,
+              "kd": null,
+              "r": 1,
+              "local": false,
+              "lens": false,
+              "history": 128,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": true,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 27.295999228954315,
+          "latency_ms": 0.027295999228954315,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 8448.0,
+          "U_cuda": 0.451018,
+          "U_tensor": 0.0,
+          "U_mem": 0.067845,
+          "U_bottle_neck": 0.451018,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 8448.0,
+              "U_cuda": 0.451018,
+              "U_tensor": 0.0,
+              "U_mem": 0.067845,
+              "T_us": 27.295999228954315
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c4_decode1']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c4_decode1"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  1,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  1,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  2
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  1,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  1,
+                  32
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  32,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1,
+                  640
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  640,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c4_decode1",
+              "d": 1,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 30.559999868273735,
+          "latency_ms": 0.030559999868273735,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 12032.0,
+          "U_cuda": 0.016544,
+          "U_tensor": 0.0,
+          "U_mem": 0.092258,
+          "U_bottle_neck": 0.092258,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 12032.0,
+              "U_cuda": 0.016544,
+              "U_tensor": 0.0,
+              "U_mem": 0.092258,
+              "T_us": 30.559999868273735
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c4_decode64']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c4_decode64"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  64,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  64,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  65
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  64,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  64,
+                  32
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  32,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  64,
+                  640
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  640,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c4_decode64",
+              "d": 64,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 29.184000566601753,
+          "latency_ms": 0.029184000566601753,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 181504.0,
+          "U_cuda": 0.936902,
+          "U_tensor": 0.0,
+          "U_mem": 1.238471,
+          "U_bottle_neck": 1.238471,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 181504.0,
+              "U_cuda": 0.936902,
+              "U_tensor": 0.0,
+              "U_mem": 1.238471,
+              "T_us": 29.184000566601753
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c4_prefill1024']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c4_prefill1024"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  0,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  0,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  5
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  4
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  4,
+                  36
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  36,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  4,
+                  9
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  9,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 512
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  0
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1024,
+                  640
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  640,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c4_prefill1024",
+              "d": 0,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 512,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 2048,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 29.759999364614487,
+          "latency_ms": 0.029759999364614487,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 2114048.0,
+          "U_cuda": 13.150309999999998,
+          "U_tensor": 0.0,
+          "U_mem": 10.615487,
+          "U_bottle_neck": 13.150309999999998,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 2114048.0,
+              "U_cuda": 13.15031,
+              "U_tensor": 0.0,
+              "U_mem": 10.615487,
+              "T_us": 29.759999364614487
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c4_mixed']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c4_mixed"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  32,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  32,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  37
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  36
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  36,
+                  36
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  36,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  36,
+                  9
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  9,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 512
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  32
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1056,
+                  640
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  640,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c4_mixed",
+              "d": 32,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 512,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 2048,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 28.68800051510334,
+          "latency_ms": 0.02868800051510334,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 2197760.0,
+          "U_cuda": 13.387208000000001,
+          "U_tensor": 0.0,
+          "U_mem": 10.972648,
+          "U_bottle_neck": 13.387208000000001,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 2197760.0,
+              "U_cuda": 13.387208,
+              "U_tensor": 0.0,
+              "U_mem": 10.972648,
+              "T_us": 28.68800051510334
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['pro_c4_decode256']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "pro_c4_decode256"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  256,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  256,
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1024,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  257
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  256,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  256,
+                  32
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  32,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  256
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  256,
+                  1152
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1152,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "pro_c4_decode256",
+              "d": 256,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 1024,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 28.831999748945236,
+          "latency_ms": 0.028831999748945236,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 1226752.0,
+          "U_cuda": 5.741788,
+          "U_tensor": 0.0,
+          "U_mem": 7.344286,
+          "U_bottle_neck": 7.344286,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 1226752.0,
+              "U_cuda": 5.741788,
+              "U_tensor": 0.0,
+              "U_mem": 7.344286,
+              "T_us": 28.831999748945236
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['pro_c4_prefill1024']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "pro_c4_prefill1024"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  0,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  0,
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1024,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1024,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  5
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  4
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  4,
+                  132
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  132,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  4,
+                  33
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  33,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 1024
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  0
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1024,
+                  1152
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1152,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "pro_c4_prefill1024",
+              "d": 0,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 1024,
+              "kd": 1024,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 28.543999418616295,
+          "latency_ms": 0.028543999418616295,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 4219648.0,
+          "U_cuda": 17.277697,
+          "U_tensor": 0.0,
+          "U_mem": 15.888148,
+          "U_bottle_neck": 17.277697,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 4219648.0,
+              "U_cuda": 17.277697,
+              "U_tensor": 0.0,
+              "U_mem": 15.888148,
+              "T_us": 28.543999418616295
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c128_decode1']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c128_decode1"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  1,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  1,
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  256,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  2
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  1,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  1,
+                  32
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  32,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 2
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 128
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1,
+                  384
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  384,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c128_decode1",
+              "d": 1,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 256,
+              "r": 128,
+              "local": false,
+              "lens": true,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "index_pattern": "sequential",
+              "max_model_len": 32768
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 27.936000376939774,
+          "latency_ms": 0.027936000376939774,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 7680.0,
+          "U_cuda": 0.006969,
+          "U_tensor": 0.0,
+          "U_mem": 0.06241699999999999,
+          "U_bottle_neck": 0.06241699999999999,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 7680.0,
+              "U_cuda": 0.006969,
+              "U_tensor": 0.0,
+              "U_mem": 0.062417,
+              "T_us": 27.936000376939774
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c128_prefill1024']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c128_prefill1024"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  0,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  0,
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  256,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": {
+                "shape": [
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  256,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  5
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  4
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  4,
+                  132
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  132,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  4,
+                  33
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  33,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 2
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 128
+              },
+              "topk": {
+                "scalar": 256
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1024,
+                  384
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  384,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c128_prefill1024",
+              "d": 0,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 256,
+              "kd": 256,
+              "r": 128,
+              "local": false,
+              "lens": true,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "index_pattern": "sequential",
+              "max_model_len": 32768
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 26.847999542951584,
+          "latency_ms": 0.026847999542951584,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 310016.0,
+          "U_cuda": 9.674749,
+          "U_tensor": 0.0,
+          "U_mem": 1.7850829999999998,
+          "U_bottle_neck": 9.674749,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 310016.0,
+              "U_cuda": 9.674749,
+              "U_tensor": 0.0,
+              "U_mem": 1.785083,
+              "T_us": 26.847999542951584
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c128_1m_decode64']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c128_1m_decode64"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  64,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  64,
+                  8192
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  8192,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  65
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  64,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  64,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 2
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 128
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  64,
+                  8320
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  8320,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c128_1m_decode64",
+              "d": 64,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 8192,
+              "r": 128,
+              "local": false,
+              "lens": true,
+              "history": 32767,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "index_pattern": "sequential",
+              "max_model_len": 1048576
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 29.21600081026554,
+          "latency_ms": 0.02921600081026554,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 2166784.0,
+          "U_cuda": 2.480636,
+          "U_tensor": 0.0,
+          "U_mem": 6.482842999999999,
+          "U_bottle_neck": 6.482842999999999,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 2166784.0,
+              "U_cuda": 2.480636,
+              "U_tensor": 0.0,
+              "U_mem": 6.482843,
+              "T_us": 29.21600081026554
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c128_1m_prefill128']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c128_1m_prefill128"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  0,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  0,
+                  8192
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  8192,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": {
+                "shape": [
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_topk_indices": {
+                "shape": [
+                  128,
+                  8192
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  8192,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  2
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  1
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  1,
+                  16384
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  16384,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  1,
+                  4096
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  4096,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 2
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 128
+              },
+              "topk": {
+                "scalar": 8192
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  128,
+                  8320
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  8320,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c128_1m_prefill128",
+              "d": 0,
+              "q": [
+                128
+              ],
+              "w": 128,
+              "kp": 8192,
+              "kd": 8192,
+              "r": 128,
+              "local": false,
+              "lens": true,
+              "history": 1048448,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "index_pattern": "sequential",
+              "max_model_len": 1048576
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 32.00000151991844,
+          "latency_ms": 0.03200000151991844,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 4281600.0,
+          "U_cuda": 6.243084,
+          "U_tensor": 0.0,
+          "U_mem": 6.600027999999999,
+          "U_bottle_neck": 6.600027999999999,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 4281600.0,
+              "U_cuda": 6.243084,
+              "U_tensor": 0.0,
+              "U_mem": 6.600028,
+              "T_us": 32.00000151991844
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['swa_mixed']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "swa_mixed"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  32,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": null,
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  37
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  36
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  36,
+                  6
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  6,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": null,
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 1
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1056,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "swa_mixed",
+              "d": 32,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 0,
+              "kd": null,
+              "r": 1,
+              "local": false,
+              "lens": false,
+              "history": 128,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": true,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 25.95200017094612,
+          "latency_ms": 0.02595200017094612,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 28928.0,
+          "U_cuda": 3.2021990000000002,
+          "U_tensor": 0.0,
+          "U_mem": 0.20282900000000004,
+          "U_bottle_neck": 3.2021990000000002,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 28928.0,
+              "U_cuda": 3.202199,
+              "U_tensor": 0.0,
+              "U_mem": 0.202829,
+              "T_us": 25.95200017094612
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c128_decode64']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c128_decode64"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  64,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  64,
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  256,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  65
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  64,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  64,
+                  32
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  32,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 2
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 128
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  64,
+                  384
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  384,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c128_decode64",
+              "d": 64,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 256,
+              "r": 128,
+              "local": false,
+              "lens": true,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "index_pattern": "sequential",
+              "max_model_len": 32768
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 27.07199938595295,
+          "latency_ms": 0.02707199938595295,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 104704.0,
+          "U_cuda": 0.43182899999999996,
+          "U_tensor": 0.0,
+          "U_mem": 0.826196,
+          "U_bottle_neck": 0.826196,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 104704.0,
+              "U_cuda": 0.431829,
+              "U_tensor": 0.0,
+              "U_mem": 0.826196,
+              "T_us": 27.07199938595295
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c128_mixed']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c128_mixed"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  32,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  32,
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  256,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": {
+                "shape": [
+                  32
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  256
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  256,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  37
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  36
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  36,
+                  132
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  132,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  36,
+                  33
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  33,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 2
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 128
+              },
+              "topk": {
+                "scalar": 256
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": false
+              },
+              "decode_is_valid_token": null
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1056,
+                  384
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  384,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c128_mixed",
+              "d": 32,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 256,
+              "kd": 256,
+              "r": 128,
+              "local": false,
+              "lens": true,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "index_pattern": "sequential",
+              "max_model_len": 32768
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 26.688000187277794,
+          "latency_ms": 0.026688000187277794,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 357632.0,
+          "U_cuda": 9.72133,
+          "U_tensor": 0.0,
+          "U_mem": 2.029108,
+          "U_bottle_neck": 9.72133,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 357632.0,
+              "U_cuda": 9.72133,
+              "U_tensor": 0.0,
+              "U_mem": 2.029108,
+              "T_us": 26.688000187277794
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['c4_prefill4096']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "c4_prefill4096"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  0,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  0,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  4096,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  9
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  8
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  4096
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  8,
+                  136
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  136,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  8,
+                  34
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  34,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 512
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  0
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  4096,
+                  640
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  640,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  4096
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "c4_prefill4096",
+              "d": 0,
+              "q": [
+                512,
+                512,
+                512,
+                512,
+                512,
+                512,
+                512,
+                512
+              ],
+              "w": 128,
+              "kp": 512,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 29.40800040960312,
+          "latency_ms": 0.02940800040960312,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 8427264.0,
+          "U_cuda": 27.500491,
+          "U_tensor": 0.0,
+          "U_mem": 22.014097,
+          "U_bottle_neck": 27.500491,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 8427264.0,
+              "U_cuda": 27.500491,
+              "U_tensor": 0.0,
+              "U_mem": 22.014097,
+              "T_us": 29.40800040960312
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['dspark_c4_decode64']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "dspark_c4_decode64"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  64,
+                  136
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  136,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  64,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  17
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  16
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  16,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  16,
+                  33
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  33,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  64,
+                  648
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  648,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "dspark_c4_decode64",
+              "d": 64,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": 136,
+              "decode_block_q": 4,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 28.9280004799366,
+          "latency_ms": 0.0289280004799366,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 179200.0,
+          "U_cuda": 1.058491,
+          "U_tensor": 0.0,
+          "U_mem": 1.100075,
+          "U_bottle_neck": 1.100075,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 179200.0,
+              "U_cuda": 1.058491,
+              "U_tensor": 0.0,
+              "U_mem": 1.100075,
+              "T_us": 28.9280004799366
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['packed_span_c4_mixed']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "packed_span_c4_mixed"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  32,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  32,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  37
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  36
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  36,
+                  36
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  36,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  36,
+                  9
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  9,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 512
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  32
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_span": {
+                "scalar": 80
+              },
+              "compressed_block_span": {
+                "scalar": 80
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1056,
+                  640
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  640,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1056
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "packed_span_c4_mixed",
+              "d": 32,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 512,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 2048,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": 80,
+              "comp_span": 80,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 28.960000723600388,
+          "latency_ms": 0.028960000723600388,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 2197248.0,
+          "U_cuda": 13.538284,
+          "U_tensor": 0.0,
+          "U_mem": 11.024199,
+          "U_bottle_neck": 13.538284,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 2197248.0,
+              "U_cuda": 13.538284,
+              "U_tensor": 0.0,
+              "U_mem": 11.024199,
+              "T_us": 28.960000723600388
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['vl_c4_prefill1024']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "vl_c4_prefill1024"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  0,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  0,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  1024,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  5
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  4
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  4,
+                  40
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  40,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  4,
+                  10
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  10,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 512
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  0
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_left_visible": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "prefill_right_visible": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "max_image_tokens": {
+                "scalar": 256
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  1024,
+                  896
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  896,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  1024
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "vl_c4_prefill1024",
+              "d": 0,
+              "q": [
+                256,
+                256,
+                256,
+                256
+              ],
+              "w": 128,
+              "kp": 512,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 2048,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 256,
+              "vision_spans": true,
+              "extra_rows": 0,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 28.672000393271446,
+          "latency_ms": 0.028672000393271446,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 2124032.0,
+          "U_cuda": 16.227125,
+          "U_tensor": 0.0,
+          "U_mem": 10.17787,
+          "U_bottle_neck": 16.227125,
+          "bottle_neck_unit": "cuda",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 2124032.0,
+              "U_cuda": 16.227125,
+              "U_tensor": 0.0,
+              "U_mem": 10.17787,
+              "T_us": 28.672000393271446
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      },
+      "['padded_rows_c4_decode64']": {
+        "torch.int32": {
+          "config": {
+            "inputs": {
+              "_case": {
+                "scalar": "padded_rows_c4_decode64"
+              },
+              "decode_swa_indices": {
+                "shape": [
+                  48,
+                  128
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  128,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_indices": {
+                "shape": [
+                  48,
+                  512
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  512,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "decode_compressed_topk_lens": null,
+              "prefill_topk_indices": {
+                "shape": [
+                  0,
+                  0
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "query_start_loc": {
+                "shape": [
+                  49
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "seq_lens": {
+                "shape": [
+                  48
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "token_to_req_indices": {
+                "shape": [
+                  48
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_table": {
+                "shape": [
+                  48,
+                  129
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  129,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "swa_block_size": {
+                "scalar": 64
+              },
+              "compressed_block_table": {
+                "shape": [
+                  48,
+                  32
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  32,
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "compressed_block_size": {
+                "scalar": 64
+              },
+              "window_size": {
+                "scalar": 128
+              },
+              "compress_ratio": {
+                "scalar": 4
+              },
+              "topk": {
+                "scalar": 0
+              },
+              "decode_compressed_indices_are_local": {
+                "scalar": true
+              },
+              "decode_is_valid_token": {
+                "shape": [
+                  48
+                ],
+                "dtype": "torch.bool",
+                "stride": [
+                  1
+                ],
+                "storage_offset": 0
+              },
+              "num_rows": {
+                "scalar": 64
+              }
+            },
+            "outputs": {
+              "sparse_indices": {
+                "shape": [
+                  64,
+                  640
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  640,
+                  1
+                ]
+              },
+              "sparse_topk_lens": {
+                "shape": [
+                  64
+                ],
+                "dtype": "torch.int32",
+                "stride": [
+                  1
+                ]
+              }
+            },
+            "dims": {
+              "case": "padded_rows_c4_decode64",
+              "d": 48,
+              "q": [],
+              "w": 128,
+              "kp": 0,
+              "kd": 512,
+              "r": 4,
+              "local": true,
+              "lens": false,
+              "history": 8192,
+              "row_gap": false,
+              "padding": "full",
+              "invalid_tokens": false,
+              "shared": false,
+              "swa_width": null,
+              "decode_block_q": 1,
+              "decode_pad_tokens": 0,
+              "swa_span": null,
+              "comp_span": null,
+              "max_image_tokens": 0,
+              "vision_spans": false,
+              "extra_rows": 16,
+              "compressed_block_size": 64
+            },
+            "input_pattern": "deterministic_arithmetic_v1",
+            "mutation": [],
+            "graph": false
+          },
+          "T_us": 27.871999889612198,
+          "latency_ms": 0.027871999889612198,
+          "F_cuda": 0.0,
+          "F_tensor": 0.0,
+          "B_mem": 138240.0,
+          "U_cuda": 0.716219,
+          "U_tensor": 0.0,
+          "U_mem": 0.9588069999999999,
+          "U_bottle_neck": 0.9588069999999999,
+          "bottle_neck_unit": "mem",
+          "num_kernels": 1,
+          "per_kernel": [
+            {
+              "name": "kernel",
+              "F_cuda": 0.0,
+              "F_tensor": 0.0,
+              "B_mem": 138240.0,
+              "U_cuda": 0.716219,
+              "U_tensor": 0.0,
+              "U_mem": 0.958807,
+              "T_us": 27.871999889612198
+            }
+          ],
+          "timing_protocol": "triton-do-bench-no-graph-25ms-warmup-100ms-median"
+        }
+      }
+    }
   }
 }
