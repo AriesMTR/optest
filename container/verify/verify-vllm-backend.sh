@@ -17,7 +17,7 @@
 #
 # Ported from build-infra packaging/vllm/verify/verify-vllm-backend.sh.
 # Adaptations for optest:
-#   - Reads container/configs.yaml (not build-infra configs.yaml).
+#   - Runtime base image passed in via --runtime-image (no config re-read).
 #   - Device flags read from .github/configs/backends/<BACKEND>.yaml.
 #   - Registry host: harbor.baai.ac.cn (no separate build-config.yml).
 #   - No from-scratch install path; --app-image mode is primary.
@@ -25,6 +25,7 @@
 # Usage:
 #   container/verify/verify-vllm-backend.sh \
 #       --app-image <image> \
+#       --runtime-image <image> \
 #       --vendor <vendor> \
 #       --backend <backend> \
 #       --stack <stack-key> \
@@ -49,6 +50,7 @@ log_error() { echo "[verify-vllm] ERROR $*" >&2; }
 # Defaults
 # ---------------------------------------------------------------------------
 APP_IMAGE=""
+RUNTIME_IMAGE=""
 VENDOR=""
 BACKEND=""
 STACK=""
@@ -67,6 +69,7 @@ TP_SIZE=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --app-image)         APP_IMAGE="$2";         shift 2 ;;
+        --runtime-image)     RUNTIME_IMAGE="$2";     shift 2 ;;
         --vendor)            VENDOR="$2";             shift 2 ;;
         --backend)           BACKEND="$2";            shift 2 ;;
         --stack)             STACK="$2";              shift 2 ;;
@@ -102,19 +105,12 @@ WORK_DIR="/tmp/flagos-verify-vllm-$$"
 SERVE_CONTAINER="${APP_CONTAINER}"
 
 # ---------------------------------------------------------------------------
-# Determine runtime image from configs.yaml or backend YAML
+# Runtime image: supplied by the caller (--runtime-image). The workflow passes
+# matrix.base_image; standalone callers pass the leaf base_image directly. The
+# script no longer re-reads configs.yaml (gen_matrix.py owns that resolution).
 # ---------------------------------------------------------------------------
-RUNTIME_IMAGE=$(python3 -c "
-import yaml, sys
-with open('${REPO_ROOT}/container/configs.yaml') as f:
-    cfg = yaml.safe_load(f)
-stacks = cfg.get('apps', {}).get('vllm', {}).get('stacks', {})
-stack = stacks.get('${STACK}', {})
-print(stack.get('base_image', ''))
-")
-
 if [[ -z "${RUNTIME_IMAGE}" ]]; then
-    log_error "Could not find base_image for stack '${STACK}' in container/configs.yaml"
+    log_error "--runtime-image is required (the runtime base image to diff against)"
     exit 2
 fi
 
@@ -151,6 +147,7 @@ echo "========================================"
 echo "vLLM Backend Verification"
 echo "========================================"
 echo "Vendor-Backend:   ${VENDOR_BACKEND}"
+echo "Stack:            ${STACK:-<none>}"
 echo "Runtime Image:    ${RUNTIME_IMAGE}"
 echo "App Image:        ${APP_IMAGE}"
 echo "vLLM Version:     ${VLLM_VERSION}+flagos"

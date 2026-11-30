@@ -62,6 +62,13 @@ ARG APP_ENV=""
 # Empty = skip apt install entirely.
 ARG APT_PACKAGES=""
 
+# Additive pip escape hatch: extra packages installed on top of every
+# specialized step below, pinned by -c /tmp/protect.txt. Empty = skip.
+#   PIP_PACKAGES:         space-separated 'name' / 'name==version'.
+#   PIP_EXTRA_INDEX_URLS: space-separated extra index URLs.
+ARG PIP_PACKAGES=""
+ARG PIP_EXTRA_INDEX_URLS=""
+
 ARG http_proxy=
 ARG https_proxy=
 ARG no_proxy=
@@ -208,6 +215,28 @@ RUN --mount=type=cache,id=flagos-uv-sglang-fl,target=/root/.cache/uv \
             -c /tmp/protect.txt \
             /tmp/sglang-fl-wheels/sglang_fl-*.whl; \
         rm -rf /tmp/sglang-plugin-FL /tmp/sglang-fl-wheels; \
+    fi
+
+# --- Extra pip packages (additive escape hatch) ---------------
+#
+# Installed after every specialized step so extra packages layer on top
+# without reordering FlagTree/FlagGems/sglang/sgl-kernel/sglang-fl.
+# -c /tmp/protect.txt keeps the torch/runtime matrix pinned.
+# Empty PIP_PACKAGES = skip.
+RUN --mount=type=cache,id=flagos-uv-extra-sglang,target=/root/.cache/uv \
+    if [ -n "${PIP_PACKAGES}" ]; then \
+        set -e; \
+        _idx=""; \
+        for u in ${PIP_EXTRA_INDEX_URLS}; do \
+            _idx="${_idx} --extra-index-url ${u}"; \
+        done; \
+        uv pip install \
+            --python /flagos/bin/python \
+            --index-url "${FLAGOS_PYPI}" \
+            --extra-index-url "${EXTRA_PYPI}" \
+            ${_idx} \
+            -c /tmp/protect.txt \
+            ${PIP_PACKAGES}; \
     fi
 
 # --- App env ---------------------------------------------------

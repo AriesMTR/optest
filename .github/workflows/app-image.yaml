@@ -155,6 +155,8 @@ for k,v in d.items():
             --build-arg "FLAGGEMS_VERSION=${{ matrix.flaggems_version }}" \
             --build-arg "APP_ENV=${{ matrix.app_env }}" \
             --build-arg "APT_PACKAGES=${{ matrix.apt_packages }}" \
+            --build-arg "PIP_PACKAGES=${{ matrix.pip_packages }}" \
+            --build-arg "PIP_EXTRA_INDEX_URLS=${{ matrix.pip_extra_index_urls }}" \
             "${app_build_args[@]}" \
             "${proxy_args[@]}" \
             --cache-from "type=local,src=${{ matrix.docker_cache_dir }}" \
@@ -181,10 +183,11 @@ for k,v in d.items():
             exit 0
           fi
           bash "${script}" \
-            --app-image "${{ matrix.image_tag }}" \
-            --vendor    "${{ matrix.vendor }}" \
-            --backend   "${{ matrix.backend }}" \
-            --stack     "${{ matrix.stack }}"
+            --app-image     "${{ matrix.image_tag }}" \
+            --runtime-image "${{ matrix.base_image }}" \
+            --vendor        "${{ matrix.vendor }}" \
+            --backend       "${{ matrix.backend }}" \
+            --stack         "${{ matrix.stack }}"
 
       # Step B: op gate — parse per-operator results from summary.json.
       - name: Verify image (op gate)

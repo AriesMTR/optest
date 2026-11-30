@@ -7,7 +7,7 @@ vLLM, Megatron, and sglang across all supported vendor stacks.
 
 ```
 container/
-├── configs.yaml             Central config: apps → stacks → versions
+├── configs.yaml             Central config: platforms (vendor → backend → runtime); apps overlay
 ├── vllm/
 │   ├── Dockerfile           Single Dockerfile for all vllm stacks
 │   └── vllm-serve           Launcher script (sources vendor env, execs vllm)
@@ -27,8 +27,8 @@ container/
 ```
 
 `<repo>` is the target repository name (e.g. `flaggems`).
-`<stack>` is the stack key (e.g. `ascend-cann9.0.0`, `nvidia-cuda13.0`).
-Example: `container/verify/flaggems/ascend-cann9.0.0.json`.
+`<stack>` is the stack key (e.g. `ascend-910b-cann9.0.0`, `nvidia-h800-cuda13.0`).
+Example: `container/verify/flaggems/ascend-910b-cann9.0.0.json`.
 
 ## Workflow
 
@@ -46,67 +46,89 @@ it is not a manual input so every build is distinct and traceable.
 
 ## Stack key convention
 
-Pattern: `{vendor}-{runtime}{version}`, matching build-infra naming.
-Stacks that differ only in hardware generation (910b vs 910c, S60 vs L600)
-are **separate entries** — their runtimes are incompatible.
+Pattern: `{vendor}-{backend}-{runtime}{version}`, synced to the three fields
+`flagos-gpu-check` reports: vendor, device (hardware model = backend), and
+runtime + runtime_version. The backend segment is lowercased (Docker repo
+paths must be lowercase); `matrix.backend` keeps its original case for the
+backend-YAML lookup.
 
-Examples: `ascend-cann9.0.0`, `metax-maca3.8.1.3`, `nvidia-cuda13.0`
+Embedding the backend keeps two hardware models that share one runtime
+distinct — e.g. ascend 910B and a future 910C both on `cann9.0.0`, or enflame
+S60 now and L600 later. Add a sibling backend under the same vendor.
 
-## Vendor hierarchy in configs.yaml
+Examples: `ascend-910b-cann9.0.0`, `metax-c550-maca3.8.1.3`,
+`nvidia-h800-cuda13.0`
 
-Each app uses a two-level structure:
+## Platform hierarchy in configs.yaml
 
-```yaml
-apps:
-  vllm:
-    version: "0.32.0"
-    vendors:
-      ascend:
-        defaults:                      # shared by all ascend stacks
-          flagtree_package: flagtree-ascend-cann9.0.0
-          plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
-          flagcx_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          ascend-cann9.0.0:            # only fields that differ from defaults
-            base_image: harbor.baai.ac.cn/flagos-runtime/...
-            backend: 910B
-```
-
-`vendor` is implicit from the dict key — no `vendor:` field inside entries.
-`gen_matrix.py` merges `{**vendor_defaults, **(stack_cfg or {})}` and emits one
-matrix entry per stack. Fields in the stack override vendor defaults field-by-field.
-
-Adding a second stack for the same vendor (e.g. a 910C stack alongside 910B)
-only requires a new entry under `stacks:` with the fields that differ.
-
-## apt_packages
-
-`apt_packages: []` in vendor defaults lists system packages to install via
-`apt-get` before any `uv pip install`. The Dockerfiles try Chinese mirrors in
-order (tsinghua → aliyun → tencent → 163) and fall back to the image default
-sources if all mirrors fail. BuildKit cache mount reuses downloaded `.deb`
-archives between builds.
-
-To add a system package for one vendor:
+The config is **platform-first**: a single `platforms` tree describes each
+hardware runtime image once, and each app is an overlay admitted at a leaf.
 
 ```yaml
-vendors:
-  metax:
-    defaults:
-      apt_packages: [libgomp1, libopenblas0]
+platforms:
+  ascend:                              # L1 vendor = gpu-check vendor key
+    910B:                              # L2 backend = gpu-check device
+      cann9.0.0:                       #              = backends/910B.yaml stem
+        base_image: harbor.baai.ac.cn/flagos-runtime/...   # L3 runtime+version
+        flagtree_package: flagtree-ascend-cann9.0.0
+        # optional platform-wide: env, apt, pip, flagtree_version,
+        #                         flaggems_version, skip_build, existing_image
+        apps:                          # key presence admits (app, platform)
+          vllm:
+            plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
+          megatron: {}
+          sglang: {}
 ```
 
-To override per stack (rare):
+The L2 backend key **must** equal the `.github/configs/backends/<backend>.yaml`
+stem exactly — `gen_matrix.py` reads that file for the job's `runner_labels`
+and `output_base_dir`, so each build reuses the backend's own runner.
+
+App admission is by key presence: an app listed under a leaf's `apps:` map is
+built for that platform; omit it to skip (e.g. thead builds `megatron` only).
+`gen_matrix.py` merges leaf + per-app overlay field-by-field (overlay wins);
+`env` is newline-joined (leaf then app), and `apt`/`pip` maps are merged with
+overlay keys winning.
+
+Field placement:
+
+| Field | Level | Notes |
+| --- | --- | --- |
+| `base_image`, `flagtree_package` | leaf | identical across apps on that platform |
+| `flagtree_version`, `flaggems_version` | leaf | override the global `components` defaults |
+| `env` | leaf and/or `apps.<app>` | leaf = all apps; app = app-specific |
+| `apt`, `pip` | leaf and/or `apps.<app>` | leaf = shared; app = app additions |
+| `plugin_fl_version` | `apps.<app>` | vllm/sglang only |
+| `flagcx_version` | `apps.vllm` | vllm only |
+| `sgl_kernel_shim_version` | `apps.sglang` | sglang only |
+
+Adding a second backend for the same vendor (e.g. a 910C leaf alongside 910B)
+only requires a new entry under that vendor with its own `apps:` map.
+
+## apt / pip escape hatch
+
+`apt` and `pip` are **additive** escape hatches — they install on top of the
+specialized FlagTree/FlagGems/app steps without reordering them. Both accept a
+map (name → `null` for latest, or `{...}`) or a plain list of bare names.
 
 ```yaml
-stacks:
-  metax-maca3.8.1.3:
-    apt_packages: [libgomp1]
+        apt:                      # system packages via apt-get
+          libgomp1:               # latest
+          libopenblas-dev: {version: "0.3.21+ds-4"}
+        pip:                      # extra Python packages via uv pip install
+          some-helper:            # latest from the vendor index
+          extra-pkg: {version: "1.2.3", index_url: "https://..."}
 ```
 
-Leave `apt_packages: []` (the default) when no extra system packages are needed.
+apt packages install before `uv pip install`; the Dockerfiles try Chinese
+mirrors in order (tsinghua → aliyun → tencent → 163) and fall back to the
+image default sources if all fail (mirrors are hardcoded in the Dockerfile,
+not configured here). pip packages install after every specialized step, with
+`-c /tmp/protect.txt` so the torch/runtime matrix stays pinned; each
+`index_url` is added as an extra index URL.
+
+Put `apt`/`pip` at the leaf for all apps on a platform, or under `apps.<app>`
+for one app. Omit both when no extras are needed.
 
 ## Two-layer version model
 
@@ -171,13 +193,13 @@ EOF
 ```
 
 Write the output to `container/verify/<repo>/<stack>.json` and commit it.
-Example: `container/verify/flaggems/ascend-cann9.0.0.json`.
+Example: `container/verify/flaggems/ascend-910b-cann9.0.0.json`.
 
 ## Published image location
 
 `harbor.baai.ac.cn/flagos-optest/<app><app_version>-<stack>:<image_version>`
 
-Example: `harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-cann9.0.0:20261127-c0f9bdc8`
+Example: `harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc8`
 
 ## Updating backend container_image references
 
@@ -186,7 +208,7 @@ relevant backend YAML:
 
 ```yaml
 # .github/configs/backends/910B.yaml
-container_image: harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-cann9.0.0:20261127-c0f9bdc8
+container_image: harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc8
 ```
 
 For repos that override per-backend images in `repos.yaml`

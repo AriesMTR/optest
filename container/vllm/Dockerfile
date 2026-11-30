@@ -75,6 +75,13 @@ ARG APP_ENV=""
 # Empty = skip apt install entirely.
 ARG APT_PACKAGES=""
 
+# Additive pip escape hatch: extra packages installed on top of every
+# specialized step below, pinned by -c /tmp/protect.txt. Empty = skip.
+#   PIP_PACKAGES:         space-separated 'name' / 'name==version'.
+#   PIP_EXTRA_INDEX_URLS: space-separated extra index URLs.
+ARG PIP_PACKAGES=""
+ARG PIP_EXTRA_INDEX_URLS=""
+
 # Proxy relayed as --build-arg from the workflow. ARG not ENV keeps
 # the value out of pushed image metadata.
 ARG http_proxy=
@@ -212,6 +219,27 @@ RUN --mount=type=cache,id=flagos-uv-flagcx,target=/root/.cache/uv \
             --extra-index-url "${EXTRA_PYPI}" \
             -c /tmp/protect.txt \
             "flagcx==${FLAGCX_VERSION}"; \
+    fi
+
+# --- Extra pip packages (additive escape hatch) ---------------
+#
+# Installed after every specialized step so extra packages layer on top
+# without reordering FlagTree/FlagGems/vLLM/plugin/flagcx. -c /tmp/protect.txt
+# keeps the torch/runtime matrix pinned. Empty PIP_PACKAGES = skip.
+RUN --mount=type=cache,id=flagos-uv-extra-vllm,target=/root/.cache/uv \
+    if [ -n "${PIP_PACKAGES}" ]; then \
+        set -e; \
+        _idx=""; \
+        for u in ${PIP_EXTRA_INDEX_URLS}; do \
+            _idx="${_idx} --extra-index-url ${u}"; \
+        done; \
+        uv pip install \
+            --python /flagos/bin/python \
+            --index-url "${FLAGOS_PYPI}" \
+            --extra-index-url "${EXTRA_PYPI}" \
+            ${_idx} \
+            -c /tmp/protect.txt \
+            ${PIP_PACKAGES}; \
     fi
 
 # --- App env ---------------------------------------------------

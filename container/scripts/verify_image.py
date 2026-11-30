@@ -21,7 +21,7 @@ The verify gate:
      checks out FlagAttention and FlagGems, runs their op tests, and collects
      summary.json from each.
   3. Reads the per-stack passing-ops list from
-     container/verify/<repo>/<stack>.json (e.g. verify/flaggems/ascend-cann9.0.0.json).
+     container/verify/<repo>/<stack>.json (e.g. verify/flaggems/ascend-910b-cann9.0.0.json).
   4. Parses summary.json per individual operator. All operators that appear in
      the passing-ops list must have result == "passed" in the new run.
      The overall flagos-optest exit code is NOT used as the gate — individual
@@ -38,9 +38,9 @@ Exit code:
 
 Usage:
     python container/scripts/verify_image.py \\
-        --image harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-cann9.0.0:1.0.0 \\
+        --image harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:1.0.0 \\
         --app vllm \\
-        --stack ascend-cann9.0.0 \\
+        --stack ascend-910b-cann9.0.0 \\
         --vendor ascend \\
         --optest-dir /path/to/optest \\
         --work-dir /tmp/verify-$$
@@ -85,7 +85,7 @@ def load_passing_ops(verify_dir: Path, repo: str, stack: str) -> list[str]:
     """Load the pre-confirmed passing ops list for this repo/stack.
 
     Path: container/verify/<repo>/<stack>.json
-    e.g.  container/verify/flaggems/ascend-cann9.0.0.json
+    e.g.  container/verify/flaggems/ascend-910b-cann9.0.0.json
     """
     ops_file = verify_dir / repo / f"{stack}.json"
     if not ops_file.exists():
@@ -146,7 +146,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Verify built app image gate.")
     parser.add_argument("--image", required=True, help="Fully-qualified image to test.")
     parser.add_argument("--app", required=True, help="App name (vllm|megatron|sglang).")
-    parser.add_argument("--stack", required=True, help="Stack key, e.g. ascend-cann9.0.0.")
+    parser.add_argument("--stack", required=True, help="Stack key, e.g. ascend-910b-cann9.0.0.")
     parser.add_argument("--vendor", required=True, help="Vendor key, e.g. ascend.")
     parser.add_argument(
         "--optest-dir",

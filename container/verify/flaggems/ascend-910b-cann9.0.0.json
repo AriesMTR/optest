@@ -1,5 +1,5 @@
 {
-  "description": "Pre-confirmed passing FlagGems ops for vllm/ascend-cann9.0.0 (910B). Update by running a known-good image and recording every op with result=passed.",
+  "description": "Pre-confirmed passing FlagGems ops for vllm/ascend-910b-cann9.0.0 (910B). Update by running a known-good image and recording every op with result=passed.",
   "ops": [
     "add",
     "sub",

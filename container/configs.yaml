@@ -17,55 +17,83 @@
 #
 # Published image name pattern:
 #   <registry.host>/<registry.project>/<app><app_version>-<stack>:<image_version>
-#   e.g. harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-cann9.0.0:20261127-c0f9bdc
+#   e.g. harbor.baai.ac.cn/flagos-optest/vllm0.32.0-ascend-910b-cann9.0.0:20261127-c0f9bdc
 #
 # image_version is computed by the workflow, not entered by hand:
 #   <build date YYYYMMDD>-<short commit id of the optest checkout>
 # Every rebuild therefore produces a distinct, traceable tag.
 #
-# Config hierarchy:
-#   apps.<app>.vendors.<vendor>.defaults    — fields shared by all stacks of that vendor
-#   apps.<app>.vendors.<vendor>.stacks.<stack-key>  — per-stack overrides
-# Stack-level fields override defaults field-by-field. vendor is implicit from
-# the dict key; there is no explicit vendor: field inside a stack entry.
-# Adding a second stack under the same vendor (e.g. 910C alongside 910B) only
-# requires a new stack entry with the fields that differ from defaults.
+# Config hierarchy (platform-first): a single `platforms` tree describes the
+# hardware runtime images once, and each app is an overlay admitted at a leaf.
 #
-# Stack key follows build-infra convention: {vendor}-{runtime}{version}
-#   e.g. ascend-cann9.0.0, metax-maca3.8.1.3, nvidia-cuda13.0
-# Stacks that differ only in hardware generation (910b vs 910c, S60 vs L600)
-# are SEPARATE stack keys — their runtimes are incompatible.
+#   platforms.<vendor>.<backend>.<runtime><version>     — a platform leaf
+#     base_image / flagtree_package / env / apt / pip / ...   (platform-wide)
+#     apps.<app>: {...}                                  — per-app overlay
 #
-# apt_packages: optional list of system packages to install via apt before
-#   any uv pip install. Chinese mirrors (tsinghua → aliyun → tencent → 163)
-#   are tried in order; falls back to the image default sources on failure.
-#   BuildKit cache mount reuses .deb archives between builds.
-#   Set at vendor defaults level; override per stack when one stack differs.
+# The three key levels are synced to flagos-gpu-check (src/flagos_optest/
+# gpu_metadata.py), which reports these as separate fields:
+#   L1 vendor   — one of the 13 lowercase vendor keys (VENDOR_NAMES)
+#   L2 backend  — the hardware model (gpu-check `device`); MUST equal the
+#                 .github/configs/backends/<backend>.yaml stem so gen_matrix
+#                 resolves that backend's runner_labels and output_base_dir.
+#   L3 runtime  — gpu-check runtime name (RUNTIMES) + runtime_version, e.g.
+#                 cann9.0.0 -> runtime=cann, runtime_version=9.0.0.
+#
+# Stack key (image-tag segment): {vendor}-{backend-lowercased}-{runtime}{version}
+#   e.g. ascend-910b-cann9.0.0, nvidia-h800-cuda13.0, metax-c550-maca3.8.1.3
+# Embedding the backend keeps two hardware models that share one runtime
+# distinct (e.g. ascend 910B and a future 910C both on cann9.0.0, or enflame
+# S60 now and L600 later): add a sibling backend under the same vendor.
+#
+# App admission is by key presence: an app listed under a leaf's `apps:` map is
+# built for that platform. Omit it to skip (e.g. thead builds megatron only).
+#
+# Field placement:
+#   base_image, flagtree_package          — leaf (identical across apps)
+#   flagtree_version, flaggems_version     — leaf, override `components`
+#   env                                    — leaf (all apps) and/or apps.<app>
+#   apt, pip                               — leaf (shared) and/or apps.<app>
+#   plugin_fl_version                      — apps.<app> (vllm/sglang only)
+#   flagcx_version                         — apps.vllm (vllm only)
+#   sgl_kernel_shim_version                — apps.sglang (sglang only)
+# gen_matrix merges leaf + overlay field-by-field (overlay wins); `env` is
+# newline-joined (leaf then app), and `apt`/`pip` maps are merged (overlay
+# keys win).
+#
+# apt / pip escape hatch (additive; the specialized FlagTree/FlagGems/app
+# steps below are unaffected):
+#   apt:                       # name -> null (latest) | {version}
+#     libgomp1:
+#     libopenblas-dev: {version: "0.3.21+ds-4"}
+#   pip:                       # name -> null (latest) | {version, index_url}
+#     some-helper:
+#     extra-pkg: {version: "1.2.3", index_url: "https://..."}
+# A plain list (apt: [a, b]) is also accepted. apt mirrors (tsinghua ->
+# aliyun -> tencent -> 163 -> default) are hardcoded in the Dockerfiles, not
+# configured here.
 #
 # Two-layer version model:
 #   baked:     FlagTree / FlagGems / plugin-fl versions here are installed at
-#              docker build time. Update by rebuilding and republishing the image.
+#              docker build time. Update by rebuilding and republishing.
 #   hot-patch: ops-test.yaml "Upgrade configured packages" step reinstalls a
 #              newer daily version at test time without a full image rebuild.
-#              Use for minor bumps; bake a new image for breaking changes.
 #
-# skip_build stacks:
+# skip_build leaves:
 #   skip_build: true means the workflow skips the Dockerfile build and treats
-#   a pre-existing image as the result (still runs the verify gate). No stack
-#   uses it today; every app builds from its own Dockerfile.
+#   existing_image as the result (still runs the verify gate). No leaf uses it
+#   today; every app builds from its own Dockerfile.
 # ---------------------------------------------------------------------------
 
 registry:
   host: harbor.baai.ac.cn
   project: flagos-optest
 
-# Base Nexus for all package indexes. Per-stack nexus_host overrides the host
-# only (keeps /repository/... path), matching build-infra nexus_overrides logic.
+# Base Nexus for all package indexes.
 pypi:
   base: https://resource.flagos.net
 
 # Default component versions baked into every image.
-# Override per-stack with flagtree_version / flaggems_version.
+# Override per-leaf with flagtree_version / flaggems_version.
 components:
   flagtree:
     version: 0.7.1.dev20261125
@@ -75,328 +103,120 @@ components:
     version: 5.5.0.dev20261123
     index_url: https://resource.flagos.net/repository/flagos-pypi-daily/simple
 
+# App identity and version only. One version per app; platform leaves admit
+# the app and carry per-app overlay fields.
 apps:
-  # ===========================================================================
-  # vLLM 0.32.0 app images.
-  # Repacked wheel on each vendor index as vllm=={version}+flagos.
+  # vLLM repacked wheel on each vendor index as vllm=={version}+flagos.
   # vllm-plugin-fl provides the FL acceleration layer per backend.
-  # flagcx_version: full PEP 440 pin including local segment. Empty = skip.
-  # ===========================================================================
   vllm:
     version: "0.32.0"
-    vendors:
-      nvidia:
-        defaults:
-          flagtree_package: flagtree-nvidia
-          plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
-          flagcx_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          nvidia-cuda13.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-generic-c13.0:2.3.0
-            backend: H800
-
-      ascend:
-        defaults:
-          flagtree_package: flagtree-ascend-cann9.0.0
-          plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
-          flagcx_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          ascend-cann9.0.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-ascend-cann9.0.0:2.3.0
-            backend: 910B
-
-      metax:
-        defaults:
-          flagtree_package: flagtree-metax
-          plugin_fl_version: "0.3.0"
-          flagcx_version: ""
-          app_env: "MACA_DIRECT_DISPATCH=1\nFLAGTREE_BACKEND=metax"
-          apt_packages: []
-        stacks:
-          metax-maca3.8.1.3:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-metax-maca3.8.1.3:2.3.0
-            backend: C550
-
-      hygon:
-        defaults:
-          flagtree_package: flagtree-hygon-dtk26.04
-          plugin_fl_version: "0.3.0"
-          flagcx_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          hygon-dtk26.04:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-hygon-dtk26.04:2.3.0
-            backend: BW1000
-
-      mthreads:
-        defaults:
-          flagtree_package: flagtree-mthreads
-          plugin_fl_version: "0.3.0"
-          flagcx_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          mthreads-musa5.2.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-mthreads-musa5.2.0:2.3.0
-            backend: MTT-S5000
-
-      iluvatar:
-        defaults:
-          flagtree_package: flagtree-iluvatar
-          plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
-          flagcx_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          iluvatar-corex5.0.1:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-iluvatar-corex5.0.1:2.3.0
-            backend: BI-V150
-
-      kunlunxin:
-        defaults:
-          flagtree_package: flagtree-kunlunxin
-          plugin_fl_version: "0.3.0"
-          flagcx_version: ""
-          # Required for correct FL decode performance on P800.
-          app_env: "VLLM_FL_USE_DEVICE_ATTN=1\nVLLM_FL_DEVICE_MAX_BATCH_SIZE=32"
-          apt_packages: []
-        stacks:
-          kunlunxin-xre5.37.1:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-kunlunxin-xre5.37.1:2.3.0
-            backend: P800
-
-      enflame:
-        defaults:
-          flagtree_package: flagtree-enflame
-          plugin_fl_version: "0.3.0"
-          flagcx_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          enflame-tops1.10.6:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-enflame-tops1.10.6:2.3.0
-            backend: S60
-
-  # ===========================================================================
-  # Megatron 0.18.2+0.3.0 (megatron-core) app images.
-  # plugin_fl_version is not used by megatron; left empty on all stacks so the
-  # gen_matrix entry is consistent with the other apps.
-  # ===========================================================================
+  # Megatron-core training framework. plugin_fl_version is not used.
   megatron:
     version: "0.18.2+0.3.0"
-    vendors:
-      nvidia:
-        defaults:
-          flagtree_package: flagtree-nvidia
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          nvidia-cuda13.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-generic-c13.0:2.3.0
-            backend: H800
-
-      ascend:
-        defaults:
-          flagtree_package: flagtree-ascend-cann9.0.0
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          ascend-cann9.0.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-ascend-cann9.0.0:2.3.0
-            backend: 910B
-
-      metax:
-        defaults:
-          flagtree_package: flagtree-metax
-          plugin_fl_version: ""
-          app_env: "MACA_DIRECT_DISPATCH=1\nFLAGTREE_BACKEND=metax"
-          apt_packages: []
-        stacks:
-          metax-maca3.8.1.3:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-metax-maca3.8.1.3:2.3.0
-            backend: C550
-
-      hygon:
-        defaults:
-          flagtree_package: flagtree-hygon-dtk26.04
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          hygon-dtk26.04:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-hygon-dtk26.04:2.3.0
-            backend: BW1000
-
-      mthreads:
-        defaults:
-          flagtree_package: flagtree-mthreads
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          mthreads-musa5.2.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-mthreads-musa5.2.0:2.3.0
-            backend: MTT-S5000
-
-      iluvatar:
-        defaults:
-          flagtree_package: flagtree-iluvatar
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          iluvatar-corex5.0.1:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-iluvatar-corex5.0.1:2.3.0
-            backend: BI-V150
-
-      kunlunxin:
-        defaults:
-          flagtree_package: flagtree-kunlunxin
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          kunlunxin-xre5.37.1:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-kunlunxin-xre5.37.1:2.3.0
-            backend: P800
-
-      thead:
-        defaults:
-          flagtree_package: flagtree-thead
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          thead-ppu2.1.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-thead-ppu2.1.0:2.3.0
-            backend: PPU-ZW810E
-
-      enflame:
-        defaults:
-          flagtree_package: flagtree-enflame
-          plugin_fl_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          enflame-tops1.10.6:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-enflame-tops1.10.6:2.3.0
-            backend: S60
-
-  # ===========================================================================
-  # sglang 0.5.18 app images.
-  # Repacked wheel on each vendor index as sglang=={version}+flagos.
-  # sglang-plugin-fl (sglang_fl) provides the FL acceleration layer.
-  # SGLANG_IS_FLASHINFER_AVAILABLE, TORCHINDUCTOR_COMPILE_THREADS, and
-  # SGLANG_SKIP_SGL_KERNEL_VERSION_CHECK are baked via ENV in the Dockerfile
-  # and do not need to appear in app_env here unless overridden per vendor.
-  #
-  # plugin_fl_version: git ref/tag for sglang-plugin-FL. The Dockerfile
-  # clones and builds the wheel in-container. Empty = skip plugin install.
-  # sgl_kernel_shim_version: version of sgl-kernel-shim on the vendor index.
-  # Empty = skip the shim install.
-  # ===========================================================================
+  # sglang repacked wheel as sglang=={version}+flagos. plugin_fl_version is the
+  # sglang-plugin-FL git ref; sgl_kernel_shim_version is the shim on the index.
   sglang:
     version: "0.5.18"
-    vendors:
-      nvidia:
-        defaults:
-          flagtree_package: flagtree-nvidia
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          nvidia-cuda13.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-generic-c13.0:2.3.0
-            backend: H800
 
-      ascend:
-        defaults:
-          flagtree_package: flagtree-ascend-cann9.0.0
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          ascend-cann9.0.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-ascend-cann9.0.0:2.3.0
-            backend: 910B
+# L1 vendor -> L2 backend (= backend-YAML stem) -> L3 runtime+version -> leaf.
+platforms:
+  nvidia:
+    H800:
+      cuda13.0:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-generic-c13.0:2.3.0
+        flagtree_package: flagtree-nvidia
+        apps:
+          vllm:
+            plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
+          megatron: {}
+          sglang: {}
 
-      metax:
-        defaults:
-          flagtree_package: flagtree-metax
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: "MACA_DIRECT_DISPATCH=1\nFLAGTREE_BACKEND=metax"
-          apt_packages: []
-        stacks:
-          metax-maca3.8.1.3:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-metax-maca3.8.1.3:2.3.0
-            backend: C550
+  ascend:
+    910B:
+      cann9.0.0:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-ascend-cann9.0.0:2.3.0
+        flagtree_package: flagtree-ascend-cann9.0.0
+        apps:
+          vllm:
+            plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
+          megatron: {}
+          sglang: {}
 
-      hygon:
-        defaults:
-          flagtree_package: flagtree-hygon-dtk26.04
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          hygon-dtk26.04:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-hygon-dtk26.04:2.3.0
-            backend: BW1000
+  metax:
+    C550:
+      maca3.8.1.3:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-metax-maca3.8.1.3:2.3.0
+        flagtree_package: flagtree-metax
+        # Platform-wide: required on every metax app image.
+        env: "MACA_DIRECT_DISPATCH=1\nFLAGTREE_BACKEND=metax"
+        apps:
+          vllm:
+            plugin_fl_version: "0.3.0"
+          megatron: {}
+          sglang: {}
 
-      mthreads:
-        defaults:
-          flagtree_package: flagtree-mthreads
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          mthreads-musa5.2.0:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-mthreads-musa5.2.0:2.3.0
-            backend: MTT-S5000
+  hygon:
+    BW1000:
+      dtk26.04:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-hygon-dtk26.04:2.3.0
+        flagtree_package: flagtree-hygon-dtk26.04
+        apps:
+          vllm:
+            plugin_fl_version: "0.3.0"
+          megatron: {}
+          sglang: {}
 
-      iluvatar:
-        defaults:
-          flagtree_package: flagtree-iluvatar
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          iluvatar-corex5.0.1:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-iluvatar-corex5.0.1:2.3.0
-            backend: BI-V150
+  mthreads:
+    MTT-S5000:
+      musa5.2.0:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-mthreads-musa5.2.0:2.3.0
+        flagtree_package: flagtree-mthreads
+        apps:
+          vllm:
+            plugin_fl_version: "0.3.0"
+          megatron: {}
+          sglang: {}
 
-      kunlunxin:
-        defaults:
-          flagtree_package: flagtree-kunlunxin
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          kunlunxin-xre5.37.1:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-kunlunxin-xre5.37.1:2.3.0
-            backend: P800
+  iluvatar:
+    BI-V150:
+      corex5.0.1:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-iluvatar-corex5.0.1:2.3.0
+        flagtree_package: flagtree-iluvatar
+        apps:
+          vllm:
+            plugin_fl_version: "0.5.0.dev0_g814b6d3.d20261117"
+          megatron: {}
+          sglang: {}
 
-      enflame:
-        defaults:
-          flagtree_package: flagtree-enflame
-          plugin_fl_version: ""
-          sgl_kernel_shim_version: ""
-          app_env: ""
-          apt_packages: []
-        stacks:
-          enflame-tops1.10.6:
-            base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-enflame-tops1.10.6:2.3.0
-            backend: S60
+  kunlunxin:
+    P800:
+      xre5.37.1:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-kunlunxin-xre5.37.1:2.3.0
+        flagtree_package: flagtree-kunlunxin
+        apps:
+          vllm:
+            plugin_fl_version: "0.3.0"
+            # Required for correct FL decode performance on P800.
+            env: "VLLM_FL_USE_DEVICE_ATTN=1\nVLLM_FL_DEVICE_MAX_BATCH_SIZE=32"
+          megatron: {}
+          sglang: {}
+
+  enflame:
+    S60:
+      tops1.10.6:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-enflame-tops1.10.6:2.3.0
+        flagtree_package: flagtree-enflame
+        apps:
+          vllm:
+            plugin_fl_version: "0.3.0"
+          megatron: {}
+          sglang: {}
+
+  thead:
+    PPU-ZW810E:
+      ppu2.1.0:
+        base_image: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-thead-ppu2.1.0:2.3.0
+        flagtree_package: flagtree-thead
+        apps:
+          # thead builds megatron only.
+          megatron: {}

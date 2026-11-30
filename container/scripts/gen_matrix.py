@@ -21,13 +21,17 @@ and writes a JSON matrix to stdout (one include entry per app/stack).
 Usage:
     python container/scripts/gen_matrix.py \\
         --app vllm \\
-        --stack ascend-cann9.0.0 \\
+        --stack ascend-910b-cann9.0.0 \\
         --backends-dir .github/configs/backends
 
 Pass --app all to include every app. Omit --stack to include every stack
 for the selected app(s). Omit --image-version to auto-compute YYYYMMDD-sha8
 from the current git checkout. The workflow uses the JSON to populate
 matrix.include.
+
+Config is platform-first: container/configs.yaml carries a `platforms` tree
+(vendor -> backend -> runtime+version leaf) and each app is an overlay admitted
+under a leaf's `apps:` map. See that file's header for the full contract.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import date
@@ -44,6 +49,53 @@ try:
     import yaml
 except ImportError:
     sys.exit("PyYAML is required: uv pip install PyYAML")
+
+
+# ---------------------------------------------------------------------------
+# flagos-gpu-check vocabulary (keep in sync with src/flagos_optest/
+# gpu_metadata.py VENDOR_NAMES and RUNTIMES). The set-matrix job runs on a bare
+# checkout with no optest install, so this is mirrored here rather than
+# imported. The guard rejects a platform whose vendor key or runtime name does
+# not match what flagos-gpu-check reports and supports.
+# ---------------------------------------------------------------------------
+_GPU_CHECK_VENDORS = frozenset(
+    {
+        "nvidia",
+        "ascend",
+        "cambricon",
+        "amd",
+        "enflame",
+        "hygon",
+        "iluvatar",
+        "kunlunxin",
+        "metax",
+        "mthreads",
+        "sunrise",
+        "thead",
+        "tsingmicro",
+    }
+)
+_GPU_CHECK_RUNTIMES = frozenset(
+    {
+        "cuda",
+        "cann",
+        "neuware",
+        "rocm",
+        "tops",
+        "dtk",
+        "corex",
+        "xre",
+        "maca",
+        "musa",
+        "tangrt",
+        "ppu",
+        "tsm",
+    }
+)
+
+# Split an L3 runtime key into (runtime_name, runtime_version), e.g.
+# "cann9.0.0" -> ("cann", "9.0.0"), "cuda13.0" -> ("cuda", "13.0").
+_RUNTIME_KEY_RE = re.compile(r"^([a-z]+)(\d.*)$")
 
 
 def default_image_version() -> str:
@@ -107,6 +159,105 @@ def _app_build_args(app_name: str, app_version: str, stack_cfg: dict) -> dict:
     return {}
 
 
+def _split_runtime(rt_key: str) -> tuple[str, str]:
+    """Split an L3 runtime key into (runtime_name, runtime_version).
+
+    e.g. "cann9.0.0" -> ("cann", "9.0.0"); "cuda13.0" -> ("cuda", "13.0").
+    """
+    match = _RUNTIME_KEY_RE.match(rt_key)
+    if not match:
+        sys.exit(
+            f"Invalid runtime key {rt_key!r}: expected <runtime-name><version> "
+            "such as cann9.0.0 or cuda13.0."
+        )
+    return match.group(1), match.group(2)
+
+
+def _validate_gpu_check(vendor: str, runtime: str, where: str) -> None:
+    """Fail if vendor/runtime drift from the flagos-gpu-check vocabulary."""
+    if vendor not in _GPU_CHECK_VENDORS:
+        sys.exit(
+            f"Unknown vendor {vendor!r} at {where}: not a flagos-gpu-check "
+            f"vendor key. Allowed: {', '.join(sorted(_GPU_CHECK_VENDORS))}."
+        )
+    if runtime not in _GPU_CHECK_RUNTIMES:
+        sys.exit(
+            f"Unknown runtime {runtime!r} at {where}: not a flagos-gpu-check "
+            f"runtime name. Allowed: {', '.join(sorted(_GPU_CHECK_RUNTIMES))}."
+        )
+
+
+def _join_env(leaf_env: str, app_env: str) -> str:
+    """Concatenate platform-level and app-level env, newline-separated."""
+    parts = [p for p in (leaf_env or "", app_env or "") if p]
+    return "\n".join(parts)
+
+
+def _normalize_pkg_map(raw) -> dict:
+    """Normalize an apt/pip entry into {name: {} | {version?, index_url?}}.
+
+    Accepts a mapping (name -> null | {version, index_url}) or a plain list of
+    bare names. Returns an ordered dict preserving declaration order.
+    """
+    if not raw:
+        return {}
+    if isinstance(raw, list):
+        return {str(name): {} for name in raw}
+    normalized: dict = {}
+    for name, spec in raw.items():
+        normalized[str(name)] = dict(spec) if isinstance(spec, dict) else {}
+    return normalized
+
+
+def _apt_packages_arg(pkgs: dict) -> str:
+    """Space-joined APT_PACKAGES value: 'name' or 'name=version' per entry."""
+    out = []
+    for name, spec in pkgs.items():
+        version = spec.get("version")
+        out.append(f"{name}={version}" if version else name)
+    return " ".join(out)
+
+
+def _pip_packages_arg(pkgs: dict) -> tuple[str, str]:
+    """Return (PIP_PACKAGES, PIP_EXTRA_INDEX_URLS) build-arg values.
+
+    PIP_PACKAGES is space-joined 'name' / 'name==version'; the extra index URLs
+    are the unique index_url values in declaration order.
+    """
+    specs = []
+    index_urls: list[str] = []
+    for name, spec in pkgs.items():
+        version = spec.get("version")
+        specs.append(f"{name}=={version}" if version else name)
+        index_url = spec.get("index_url")
+        if index_url and index_url not in index_urls:
+            index_urls.append(index_url)
+    return " ".join(specs), " ".join(index_urls)
+
+
+def _merge_leaf_overlay(leaf: dict, overlay: dict) -> dict:
+    """Merge a platform leaf with a per-app overlay.
+
+    Scalars in the overlay win. `env` is newline-joined (leaf then app). `apt`
+    and `pip` maps are merged with overlay keys winning. The leaf's `apps` map
+    is dropped — it is the admission list, not a stack field.
+    """
+    merged = {k: v for k, v in leaf.items() if k != "apps"}
+    for key, value in overlay.items():
+        if key == "env":
+            continue  # handled explicitly below
+        if key in ("apt", "pip"):
+            base = _normalize_pkg_map(merged.get(key))
+            base.update(_normalize_pkg_map(value))
+            merged[key] = base
+        else:
+            merged[key] = value
+    merged["env"] = _join_env(leaf.get("env", ""), overlay.get("env", ""))
+    merged["apt"] = _normalize_pkg_map(merged.get("apt"))
+    merged["pip"] = _normalize_pkg_map(merged.get("pip"))
+    return merged
+
+
 def build_matrix(
     images_yaml: Path,
     backends_dir: Path,
@@ -118,34 +269,29 @@ def build_matrix(
     registry_host = config["registry"]["host"]
     registry_project = config["registry"]["project"]
     global_components = config.get("components", {})
+    apps_meta = config.get("apps", {})
 
     matrix = []
-    apps = config.get("apps", {})
+    platforms = config.get("platforms", {})
 
-    for app_name, app_cfg in apps.items():
-        if apps_filter and app_name not in apps_filter:
-            continue
-
-        app_version = str(app_cfg.get("version", ""))
-
-        for vendor_key, vendor_cfg in app_cfg.get("vendors", {}).items():
-            vendor_defaults = vendor_cfg.get("defaults", {})
-            for stack_key, stack_cfg in (vendor_cfg.get("stacks", {}) or {}).items():
-                merged = {**vendor_defaults, **(stack_cfg or {})}
-                if stacks_filter and stack_key not in stacks_filter:
-                    continue
-
-                backend = merged.get("backend", "")
-                vendor = vendor_key  # implicit from dict key
-                skip_build = merged.get("skip_build", False)
-
-                # Published image tag: <app><app_version>-<stack>:<image_version>
-                image_tag = (
-                    f"{registry_host}/{registry_project}/"
-                    f"{app_name}{app_version}-{stack_key}:{image_version}"
+    # Traverse platform-first: vendor (L1) -> backend (L2) -> runtime (L3) leaf,
+    # then the apps admitted at that leaf.
+    for vendor, backends in platforms.items():
+        for backend, runtimes in (backends or {}).items():
+            for rt_key, leaf in (runtimes or {}).items():
+                leaf = leaf or {}
+                runtime, runtime_version = _split_runtime(rt_key)
+                _validate_gpu_check(
+                    vendor, runtime, f"platforms.{vendor}.{backend}.{rt_key}"
                 )
 
-                # Runner labels come from the backend YAML.
+                # Stack key embeds the backend so two hardware models sharing a
+                # runtime stay distinct. Lowercased: it is a Docker repo path.
+                stack_key = f"{vendor}-{backend.lower()}-{rt_key}"
+
+                # Runner labels and output dir come from the backend YAML; the
+                # L2 key equals the backend-YAML stem so each entry reuses that
+                # backend's own runner (never a build-infra runner).
                 runner_labels = backend_runner_labels(backend, backends_dir)
                 output_base_dir = backend_output_base_dir(backend, backends_dir)
 
@@ -158,57 +304,84 @@ def build_matrix(
                     f"https://resource.flagos.net/repository/flagos-pypi-{vendor}/simple"
                 )
 
-                # FlagTree: merged override or global default.
-                ft_global = global_components.get("flagtree", {})
-                flagtree_version = merged.get(
-                    "flagtree_version", ft_global.get("version", "")
-                )
-                flagtree_package = merged.get("flagtree_package", "flagtree")
+                for app_name, overlay in (leaf.get("apps") or {}).items():
+                    if apps_filter and app_name not in apps_filter:
+                        continue
+                    if stacks_filter and stack_key not in stacks_filter:
+                        continue
 
-                # FlagGems: merged override or global default.
-                fg_global = global_components.get("flaggems", {})
-                flaggems_version = merged.get(
-                    "flaggems_version", fg_global.get("version", "")
-                )
+                    merged = _merge_leaf_overlay(leaf, overlay or {})
+                    app_version = str(apps_meta.get(app_name, {}).get("version", ""))
+                    skip_build = merged.get("skip_build", False)
 
-                # apt_packages: space-joined for --build-arg APT_PACKAGES=...
-                apt_packages = " ".join(merged.get("apt_packages", []) or [])
+                    # Published image tag:
+                    #   <app><app_version>-<stack>:<image_version>
+                    image_tag = (
+                        f"{registry_host}/{registry_project}/"
+                        f"{app_name}{app_version}-{stack_key}:{image_version}"
+                    )
 
-                entry: dict = {
-                    "app": app_name,
-                    "app_version": app_version,
-                    "stack": stack_key,
-                    "backend": backend,
-                    "vendor": vendor,
-                    "image_tag": image_tag,
-                    "runner_labels": runner_labels,
-                    "docker_cache_dir": docker_cache_dir,
-                    "skip_build": skip_build,
-                    "flagos_pypi": vendor_pypi,
-                    "flagtree_version": flagtree_version,
-                    "flagtree_package": flagtree_package,
-                    "flaggems_version": flaggems_version,
-                    "apt_packages": apt_packages,
-                    # Flat fields used by per-app verify scripts.
-                    "plugin_fl_version": merged.get("plugin_fl_version", ""),
-                    "flagcx_version": merged.get("flagcx_version", ""),
-                    "sgl_kernel_shim_version": merged.get("sgl_kernel_shim_version", ""),
-                    "app_env": merged.get("app_env", ""),
-                    # Per-app build args: passed as --build-arg by the workflow.
-                    # vllm    → VLLM_VERSION / PLUGIN_FL_VERSION / FLAGCX_VERSION
-                    # megatron → MEGATRON_VERSION
-                    # sglang  → SGLANG_VERSION / SGLANG_FL_VERSION / SGL_KERNEL_SHIM_VERSION
-                    "build_args": _app_build_args(
-                        app_name, app_version, merged
-                    ),
-                }
+                    # FlagTree: leaf override or global default.
+                    ft_global = global_components.get("flagtree", {})
+                    flagtree_version = merged.get(
+                        "flagtree_version", ft_global.get("version", "")
+                    )
+                    flagtree_package = merged.get("flagtree_package", "flagtree")
 
-                if skip_build:
-                    entry["existing_image"] = merged.get("existing_image", "")
-                else:
-                    entry["base_image"] = merged.get("base_image", "")
+                    # FlagGems: leaf override or global default.
+                    fg_global = global_components.get("flaggems", {})
+                    flaggems_version = merged.get(
+                        "flaggems_version", fg_global.get("version", "")
+                    )
 
-                matrix.append(entry)
+                    # apt_packages: space-joined for --build-arg APT_PACKAGES.
+                    apt_packages = _apt_packages_arg(merged["apt"])
+                    # pip: additive escape hatch -> PIP_PACKAGES + extra indexes.
+                    pip_packages, pip_extra_index_urls = _pip_packages_arg(
+                        merged["pip"]
+                    )
+
+                    entry: dict = {
+                        "app": app_name,
+                        "app_version": app_version,
+                        "stack": stack_key,
+                        "backend": backend,
+                        "vendor": vendor,
+                        "runtime": runtime,
+                        "runtime_version": runtime_version,
+                        "image_tag": image_tag,
+                        "runner_labels": runner_labels,
+                        "docker_cache_dir": docker_cache_dir,
+                        "skip_build": skip_build,
+                        "flagos_pypi": vendor_pypi,
+                        "flagtree_version": flagtree_version,
+                        "flagtree_package": flagtree_package,
+                        "flaggems_version": flaggems_version,
+                        "apt_packages": apt_packages,
+                        "pip_packages": pip_packages,
+                        "pip_extra_index_urls": pip_extra_index_urls,
+                        # Flat fields used by per-app verify scripts.
+                        "plugin_fl_version": merged.get("plugin_fl_version", ""),
+                        "flagcx_version": merged.get("flagcx_version", ""),
+                        "sgl_kernel_shim_version": merged.get(
+                            "sgl_kernel_shim_version", ""
+                        ),
+                        "app_env": merged.get("env", ""),
+                        # Per-app build args: passed as --build-arg by the workflow.
+                        # vllm    → VLLM_VERSION / PLUGIN_FL_VERSION / FLAGCX_VERSION
+                        # megatron → MEGATRON_VERSION
+                        # sglang  → SGLANG_VERSION / SGLANG_FL_VERSION / SGL_KERNEL_SHIM_VERSION
+                        "build_args": _app_build_args(
+                            app_name, app_version, merged
+                        ),
+                    }
+
+                    if skip_build:
+                        entry["existing_image"] = merged.get("existing_image", "")
+                    else:
+                        entry["base_image"] = merged.get("base_image", "")
+
+                    matrix.append(entry)
 
     return matrix
 
