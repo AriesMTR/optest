@@ -67,3 +67,7 @@ repos:
   FlagTrain:
     image: harbor.baai.ac.cn/flaggems/nv_baseline/flaggems-vllm-nv-baseline-ncu-2026.3.1:0.24.0
     output: op_flagtrain_perf_baseline.json
+
+  FlagAttention:
+    image: harbor.baai.ac.cn/flaggems/nv_baseline/flaggems-vllm-nv-baseline-ncu-2026.3.1:0.24.0
+    output: op_flagattention_perf_baseline.json

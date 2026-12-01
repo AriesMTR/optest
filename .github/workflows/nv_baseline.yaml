@@ -67,6 +67,7 @@ on:
           - FlagGems-sglang
           - FlagGems
           - FlagTrain
+          - FlagAttention
       ref:
         description: 'Target repository ref. Empty = the repo default branch.'
         required: false
@@ -414,6 +415,139 @@ jobs:
           # extensions can resolve it. Real collection always imports torch via
           # the baseline modules first, so this only affects this check.
           python3 -c "import torch; import scaled_masked_softmax_cuda, scaled_upper_triang_masked_softmax_cuda; print('apex softmax extensions OK')"
+
+      # FlagAttention only: install the target repository so its baseline modules
+      # can import flag_attn. The image's vllm is KEPT: two baseline modules
+      # resolve their native provider through it (see below).
+      - name: Install FlagAttention baseline dependencies
+        if: ${{ github.event.inputs.repo == 'FlagAttention' }}
+        shell: bash --login -e -o pipefail {0}
+        env:
+          UV_CACHE_DIR: /data/github-outputs/uv-cache/nvidia
+          PIP_CACHE_DIR: /data/github-outputs/pip-cache/nvidia
+          UV_LINK_MODE: copy
+        run: |
+          echo "[Deps] Installing FlagAttention"
+          # Do NOT uninstall vllm here. Two FlagAttention baseline modules need it:
+          #   minimax_m3_sparse_attn -> vllm.models.minimax_m3.common.ops.{index_topk,sparse_attn}
+          #   diffkv_attention       -> vllm's prebuilt FA3 extension (_vllm_fa3_C*.so)
+          # Removing it made both report "native() resolved no callable" and skip.
+          python3 -c "import vllm; print('[Deps] image vllm', vllm.__version__)" \
+            || echo "[Deps] WARNING: vllm not importable; diffkv_attention and minimax_m3_sparse_attn will skip"
+
+          # Install FlagAttention with test and nvidia extras. Use persistent
+          # cache to reuse compiled wheels (especially flash-moba CUDA extensions)
+          # across runs, matching ops-test.yaml behavior.
+          echo "[Cache] UV_CACHE_DIR=${UV_CACHE_DIR}"
+          echo "[Cache] PIP_CACHE_DIR=${PIP_CACHE_DIR}"
+          mkdir -p "${UV_CACHE_DIR}" "${PIP_CACHE_DIR}"
+
+          cd "${GITHUB_WORKSPACE}/target"
+          # Install the base project with the `test` extra only. The `nvidia`
+          # extra is applied by hand below: resolving it as a whole pulls in
+          # tilelang/tvm, which conflict in this image.
+          uv pip install --python python3 -e .[test]
+
+          # flash-linear-attention's own resolution pulls in tilelang too, so
+          # install it with --no-deps and add back just the dependencies the
+          # baseline modules actually need.
+          echo "[Deps] Installing flash-linear-attention (skipping tilelang optional)"
+          uv pip install --python python3 'flash-linear-attention' --no-deps
+          uv pip install --python python3 'fla-core' 'apache-tvm-ffi' 'quack-kernels'
+
+          echo "[Deps] Installing flash-attn-4"
+          uv pip install --python python3 'flash-attn-4[cu13] @ git+https://github.com/Dao-AILab/flash-attention.git@54b044c8cf897dfcc2577a665559d1bfda0bfc80#subdirectory=flash_attn/cute'
+
+          # diffkv_attention needs vllm's prebuilt FA3 extension. Do NOT install
+          # pip `flash-attn` for this: it does not ship _vllm_fa3_C*.so, and it
+          # overwrites flash_attn/cute/ from flash-attn-4, which breaks
+          # inkling_fa4_rel_attention. Instead point the loader at the wheel's
+          # own directory: _load_fa3_provider() globs only site-packages/ and
+          # site-packages/fa3_runtime/, never the vllm_flash_attn/ subdir.
+          echo "[Deps] Locating vllm FA3 extension for diffkv_attention"
+          FA3_DIR="$(python3 - <<'EOF'
+          import site
+          from pathlib import Path
+
+          for directory in site.getsitepackages():
+              for library in sorted(Path(directory).rglob("*_vllm_fa3_C*.so")):
+                  print(library.parent)
+                  raise SystemExit(0)
+          EOF
+          )"
+          if [ -n "${FA3_DIR}" ]; then
+            echo "[Deps] FA3 extension dir: ${FA3_DIR}"
+            echo "VLLM_FLASH_ATTN_EXTENSION_DIR=${FA3_DIR}" >> "${GITHUB_ENV}"
+          else
+            echo "[Deps] WARNING: no _vllm_fa3_C*.so found; diffkv_attention will skip"
+          fi
+
+          echo "[Deps] Installing flash-moba"
+          uv pip install --python python3 'flash-moba @ git+https://github.com/mit-han-lab/flash-moba.git@39d9ac043b271d046a2181a9991e99a26b67bca1'
+
+          # Patch fla to skip tilelang import (Python 3.12 incompatible)
+          echo "[Patch] Disabling tilelang in fla to avoid Python 3.12 AttributeError"
+          python3 - <<'EOF'
+          import os
+          sinkhorn_init = "/flagos/lib/python3.12/site-packages/fla/ops/utils/sinkhorn/__init__.py"
+          if os.path.exists(sinkhorn_init):
+              with open(sinkhorn_init, 'r') as f:
+                  content = f.read()
+
+              # Replace tilelang import with pass to avoid IndentationError
+              content = content.replace(
+                  'from fla.ops.utils.sinkhorn import tilelang  # noqa: F401',
+                  'pass  # tilelang disabled for Python 3.12 compatibility'
+              )
+
+              with open(sinkhorn_init, 'w') as f:
+                  f.write(content)
+
+              print(f"[Patch] Successfully patched {sinkhorn_init}")
+          else:
+              print(f"[Patch] Warning: {sinkhorn_init} not found")
+          EOF
+
+          echo "[Deps] Verifying FlagAttention installation"
+          python3 -c "import flag_attn; print('flag_attn OK')"
+
+          # Report which native baseline providers resolve, so a skip in the
+          # collect step can be attributed from this log alone. Never fatal:
+          # an operator whose provider is missing is skipped, not failed.
+          echo "[Probe] Native baseline providers"
+          python3 - <<'EOF' || true
+          import importlib
+
+          # module path -> the baseline operator that needs it
+          PROVIDERS = {
+              "vllm.models.minimax_m3.common.ops.index_topk": "minimax_m3_sparse_attn",
+              "vllm.models.minimax_m3.common.ops.sparse_attn": "minimax_m3_sparse_attn",
+              "flash_attn.cute": "inkling_fa4_rel_attention",
+              "flash_moba": "parallel_moba",
+              "infllm_v2": "infllmv2_attention",
+              "hpc": "hy3_attention",
+              "fla": "chunk_gla / chunk_gdn2 / log_linear_attn / ...",
+          }
+          for name, operator in PROVIDERS.items():
+              try:
+                  importlib.import_module(name)
+              except BaseException as error:
+                  state = f"MISSING ({type(error).__name__}: {error})"
+              else:
+                  state = "ok"
+              print(f"[Probe] {name} -> {operator}: {state}")
+
+          # inkling_fa4_rel_attention passes out=; FA4 never accepted it.
+          try:
+              import inspect
+
+              from flash_attn.cute import flash_attn_varlen_func
+          except BaseException as error:
+              print(f"[Probe] flash_attn.cute.flash_attn_varlen_func: unavailable ({error})")
+          else:
+              has_out = "out" in inspect.signature(flash_attn_varlen_func).parameters
+              print(f"[Probe] flash_attn_varlen_func accepts out=: {has_out}")
+          EOF
 
       - name: Check NVIDIA GPU and profiler
         shell: bash --login -e -o pipefail {0}

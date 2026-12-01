@@ -217,6 +217,10 @@ repos:
   # =========================================================================
   FlagAttention:
     default_branch: main
+    # Ops-baseline JSON the nv-baseline workflow commits under optest's data/
+    # dir; ops-test passes it via --base-data so the benchmark reports the
+    # vs-baseline ratio. Same wiring as FlagGems-vllm.
+    base_data: data/op_flagattention_perf_baseline.json
     op_cmd_timeout: 900
     # Uses the shared backend images (vllm), no override needed.
     backends:
