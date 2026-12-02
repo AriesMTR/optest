@@ -1,0 +1,270 @@
+# Copyright 2026 FlagOS Contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Build the standalone per-vendor container images (build-only by default).
+#
+# This coexists with the shared app-image.yaml / configs.yaml / gen_matrix.py
+# system; it does NOT read configs.yaml. It drives the self-describing
+# Dockerfiles under container/<app>/<vendor>-<backend>-<runtime>.Dockerfile (see
+# container/README.md, "Standalone per-vendor Dockerfiles").
+#
+# Flow per matrix entry:
+#   1. set-matrix — container/scripts/discover_images.py globs the standalone
+#                   Dockerfiles, reads each self-describing header, and resolves
+#                   runner labels from .github/configs/backends/<backend>.yaml.
+#   2. build      — `docker build` on the vendor's self-hosted runner. This is
+#                   the only mandatory step: the goal is that the build succeeds.
+#   3. verify     — OPT-IN (verify=true): one `docker run ... python3 -c` that
+#                   imports the relevant modules. No serve/fastapi stack.
+#   4. push       — OPT-IN (push=true) and gated on build (and verify, when run).
+#                   Default is false; the images stay local to the runner.
+#
+# image_version is auto-computed as YYYYMMDD-<sha8> from the optest checkout, so
+# every build is distinct and traceable.
+#
+# Proxy: http_proxy / https_proxy / no_proxy are relayed to `docker build` via
+# --build-arg WITHOUT echoing their values in logs (`set +x`).
+
+name: Build Container Images (standalone)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'App to build'
+        required: true
+        default: 'all'
+        type: choice
+        options: [vllm, sglang, megatron, all]
+      target:
+        description: 'Substring filter on the Dockerfile stem (e.g. metax, nvidia). Empty = all.'
+        default: ''
+      push:
+        description: 'Push to Harbor after the build (and verify, when enabled) passes'
+        type: boolean
+        default: false
+      verify:
+        description: 'Run the opt-in import-only verify step after building'
+        type: boolean
+        default: false
+
+env:
+  HARBOR_HOST: harbor.baai.ac.cn
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1: discover the standalone Dockerfiles into a build matrix.
+  # ---------------------------------------------------------------------------
+  set-matrix:
+    name: Discover images
+    # Discovery only runs discover_images.py on the checkout (no GPU, no Harbor,
+    # no internal network), so it uses a GitHub-hosted runner. The per-backend
+    # build job below binds to each backend's self-hosted runner via
+    # matrix.runner_labels.
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.discover.outputs.matrix }}
+    steps:
+      - name: Checkout optest
+        uses: actions/checkout@v4
+
+      - name: Discover standalone Dockerfiles
+        id: discover
+        run: |
+          # Compute image version from build date + short commit id.
+          IMAGE_VERSION="$(date +%Y%m%d)-$(git rev-parse --short=8 HEAD)"
+          echo "image_version=${IMAGE_VERSION}"
+          python container/scripts/discover_images.py \
+            --app "${{ inputs.app }}" \
+            --target "${{ inputs.target }}" \
+            --image-version "${IMAGE_VERSION}" \
+            --container-dir container \
+            --backends-dir .github/configs/backends \
+            | tee /tmp/container-matrix.json
+          echo "matrix=$(cat /tmp/container-matrix.json)" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # Job 2: build (+ opt-in verify + opt-in push) per matrix entry.
+  # ---------------------------------------------------------------------------
+  build:
+    name: ${{ matrix.app }} / ${{ matrix.backend }}
+    needs: set-matrix
+    runs-on: ${{ fromJson(toJson(matrix.runner_labels)) }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.set-matrix.outputs.matrix) }}
+
+    steps:
+      # Reset any root-owned files left in this shared runner workspace by a
+      # previous container job. ops-test.yaml runs its test job inside a
+      # container as root, leaving root-owned files in the same self-hosted
+      # runner workspace. This build job runs on the host as a non-root user, so
+      # without a reset actions/checkout fails with "Permission denied" on
+      # .git/index.lock / FETCH_HEAD. Best-effort: a no-op where the runner
+      # already owns the tree, and a warning (not a hard failure) where sudo is
+      # unavailable.
+      - name: Reset workspace ownership
+        run: |
+          set +x
+          ws="${GITHUB_WORKSPACE}"
+          { [ -n "${ws}" ] && [ -d "${ws}" ]; } || exit 0
+          if find "${ws}" ! -uid "$(id -u)" -print -quit 2>/dev/null | grep -q .; then
+            echo "Foreign-owned files detected in workspace; resetting ownership."
+            sudo -n chown -R "$(id -u):$(id -g)" "${ws}" 2>/dev/null \
+              || { sudo -n rm -rf "${ws:?}" 2>/dev/null && mkdir -p "${ws}"; } \
+              || echo "WARNING: could not reset workspace ownership (no sudo?); checkout may fail." >&2
+          fi
+
+      - name: Checkout optest
+        uses: actions/checkout@v4
+
+      # -- Harbor login (3 attempts) -------------------------------------------
+      # Required so `docker build` can pull the flagos-runtime base image, and so
+      # an opt-in push can authenticate. Credentials arrive via --password-stdin.
+      - name: Login to Harbor
+        run: |
+          set +x
+          for attempt in 1 2 3; do
+            if echo "${{ secrets.HARBOR_PASSWORD }}" | \
+                docker login "${{ env.HARBOR_HOST }}" \
+                  --username "${{ secrets.HARBOR_USERNAME }}" \
+                  --password-stdin 2>&1; then
+              echo "Harbor login succeeded on attempt ${attempt}."
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "Harbor login failed after 3 attempts." >&2
+              exit 1
+            fi
+            sleep 5
+          done
+
+      # -- Create the per-vendor docker build cache dir on the runner ----------
+      # Reserved for BuildKit `RUN --mount=type=cache` mounts and future verify
+      # work dirs. The current standalone Dockerfiles use `pip --no-cache-dir` /
+      # `uv pip`, so they do not write here yet, but the directory keeps the
+      # per-vendor location consistent with the shared system. output_base_dir
+      # can be root-owned from a prior ops-test container job, so create it with
+      # passwordless sudo and hand the leaf back when a plain mkdir is not
+      # allowed; a no-op where the runner already owns the path.
+      - name: Prepare docker build cache dir
+        run: |
+          set +x
+          d="${{ matrix.docker_cache_dir }}"
+          if mkdir -p "$d" 2>/dev/null && [ -w "$d" ]; then
+            :
+          else
+            sudo -n mkdir -p "$d" \
+              && sudo -n chown -R "$(id -u):$(id -g)" "$d" \
+              || { echo "ERROR: cannot create a writable cache dir at $d" >&2; exit 1; }
+          fi
+
+      # -- Build (the one mandatory step: "build succeeds" is the goal) --------
+      - name: Build image
+        id: build
+        run: |
+          set +x  # keep proxy values out of the log
+
+          # Relay proxy from the runner environment as --build-arg. Values never
+          # appear in the log because set +x is active. Each standalone
+          # Dockerfile declares matching http_proxy/https_proxy/no_proxy ARGs.
+          proxy_args=()
+          [ -n "${http_proxy:-}" ]  && proxy_args+=(--build-arg "http_proxy=${http_proxy}")
+          [ -n "${https_proxy:-}" ] && proxy_args+=(--build-arg "https_proxy=${https_proxy}")
+          [ -n "${no_proxy:-}" ]    && proxy_args+=(--build-arg "no_proxy=${no_proxy}")
+
+          # Each Dockerfile hardcodes its own BASE_IMAGE default and COPYs nothing
+          # from the context, so no build-args beyond proxy are needed and the
+          # small `container` dir is a sufficient (and fast) build context.
+          DOCKER_BUILDKIT=1 docker build \
+            --file "${{ matrix.dockerfile }}" \
+            --tag "${{ matrix.image_tag }}" \
+            "${proxy_args[@]}" \
+            container
+
+      # -- Verify gate (opt-in, import-only) -----------------------------------
+      # A single `docker run ... python3 -c` that imports the modules each family
+      # provides. Device/privilege flags come from the backend YAML's
+      # container_options. No serve launcher / fastapi stack is involved. The
+      # per-family version asserts stay minimal (strict only where proven, e.g.
+      # metax 0.29.0); tighten them per backend as each is validated on its
+      # runner.
+      - name: Verify image (import-only)
+        id: verify
+        if: ${{ inputs.verify }}
+        run: |
+          set +x
+          app="${{ matrix.app }}"
+          vendor="${{ matrix.vendor }}"
+          case "${app}/${vendor}" in
+            vllm/metax)
+              checks='import vllm, vllm_metax, flagcx; from vllm.platforms import current_platform; assert vllm.__version__.split("+")[0] == "0.29.0"; assert vllm_metax.__version__.startswith("0.29.0"); assert type(current_platform).__module__.startswith("vllm_metax")' ;;
+            vllm/hygon)
+              checks='import flagcx, torch, vllm, vllm_hcu' ;;
+            vllm/mthreads)
+              checks='import torch_musa, torch, vllm, vllm_musa; assert torch.musa.is_available()' ;;
+            vllm/nvidia | vllm/thead | vllm/iluvatar)
+              checks='import torch, flag_gems, vllm' ;;
+            sglang/hygon)
+              checks='import torch, sglang' ;;
+            megatron/hygon)
+              checks='import megatron.core' ;;
+            *)
+              echo "No import-check mapping for ${app}/${vendor}; nothing to verify."
+              exit 0 ;;
+          esac
+          docker run --rm ${{ matrix.container_options }} \
+            "${{ matrix.image_tag }}" \
+            python3 -c "${checks}; print('[import-verify] OK for ${app}/${vendor}')"
+
+      # -- Push (opt-in; gated on build and, when run, verify) -----------------
+      # NEVER enable push without explicit confirmation. When verify is off the
+      # gate skips it (inputs.verify != true); when verify ran it must succeed.
+      - name: Push image
+        if: ${{ inputs.push && steps.build.outcome == 'success' && (inputs.verify != true || steps.verify.outcome == 'success') }}
+        run: |
+          docker push "${{ matrix.image_tag }}"
+          echo "Pushed: ${{ matrix.image_tag }}"
+
+      # -- Summary annotation --------------------------------------------------
+      - name: Annotate job summary
+        if: always()
+        run: |
+          image="${{ matrix.image_tag }}"
+          build_result="${{ steps.build.outcome }}"
+          verify_result="${{ steps.verify.outcome }}"
+          push_input="${{ inputs.push }}"
+
+          pushed="❌ no"
+          if [ "${push_input}" = "true" ] && [ "${build_result}" = "success" ] \
+             && { [ "${verify_result}" = "skipped" ] || [ "${verify_result}" = "success" ]; }; then
+            pushed="✅ yes"
+          fi
+
+          {
+            echo "### ${{ matrix.app }} / ${{ matrix.backend }}"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Image | \`${image}\` |"
+            echo "| Dockerfile | \`${{ matrix.dockerfile }}\` |"
+            echo "| Build | ${build_result} |"
+            echo "| Verify | ${verify_result:-skipped} |"
+            echo "| Pushed | ${pushed} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # -- Cleanup: remove docker login credentials ----------------------------
+      - name: Docker logout
+        if: always()
+        run: docker logout "${{ env.HARBOR_HOST }}" || true
