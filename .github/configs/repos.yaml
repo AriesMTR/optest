@@ -129,6 +129,8 @@ repos:
     # baseline. Only FlagGems-vllm wires an external baseline today; other repos
     # leave this unset so --base-data is not passed.
     base_data: data/op_vllm_perf_baseline.json
+    # 10 minutes is too tight for the heavier vllm operators, so allow 20.
+    op_cmd_timeout: 1200
     # Override repository-specific vllm test images for selected backends.
     container_images:
       PPU-ZW810E: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-thead-ppu2.2.1:2.3.0

@@ -958,6 +958,7 @@ class FlagTrainWorkflowTest(unittest.TestCase):
             ("FlagTrain", 1800),
             ("FlagGems", 1800),
             ("FlagAttention", 900),
+            ("FlagGems-vllm", 1200),
         ):
             with self.subTest(repo=repo), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "github-output"
@@ -1131,11 +1132,8 @@ class FlagTrainWorkflowTest(unittest.TestCase):
         self.assertEqual(self.repos["repos"]["FlagGems"]["op_cmd_timeout"], 1800)
         self.assertEqual(self.repos["repos"]["FlagTrain"]["op_cmd_timeout"], 1800)
         self.assertEqual(self.repos["repos"]["FlagAttention"]["op_cmd_timeout"], 900)
-        for repo in (
-            "FlagGems-vllm",
-            "FlagGems-sglang",
-        ):
-            self.assertNotIn("op_cmd_timeout", self.repos["repos"][repo])
+        self.assertEqual(self.repos["repos"]["FlagGems-vllm"]["op_cmd_timeout"], 1200)
+        self.assertNotIn("op_cmd_timeout", self.repos["repos"]["FlagGems-sglang"])
 
         steps = self.workflow["jobs"]["test-container"]["steps"]
         run_ops_tests = next(
