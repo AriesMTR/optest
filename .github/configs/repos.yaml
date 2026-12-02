@@ -129,7 +129,10 @@ repos:
     # baseline. Only FlagGems-vllm wires an external baseline today; other repos
     # leave this unset so --base-data is not passed.
     base_data: data/op_vllm_perf_baseline.json
-    # Uses the shared backend images (vllm), no override needed.
+    # Override repository-specific vllm test images for selected backends.
+    container_images:
+      PPU-ZW810E: harbor.baai.ac.cn/flagos-runtime/flagos-runtime-thead-ppu2.2.1:2.3.0
+      BI-V150: harbor.baai.ac.cn/flagos-test/vllm0.32.0-iluvatar-corex5.0.1:0.5.0-2.3.0-202612010856
     backends:
       H800: {enabled: true}
       910B: {enabled: true}

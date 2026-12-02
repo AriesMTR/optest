@@ -210,7 +210,7 @@ class FlagTrainWorkflowTest(unittest.TestCase):
 
         flaggems_vllm = self.build_matrix(
             "FlagGems-vllm",
-            vendors="Ascend,THead",
+            vendors="Ascend,THead,Iluvatar",
         )
         flaggems_vllm_by_name = {
             backend["name"]: backend for backend in flaggems_vllm["include"]
@@ -224,7 +224,11 @@ class FlagTrainWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(
             flaggems_vllm_by_name["PPU-ZW810E"]["container_image"],
-            "harbor.baai.ac.cn/flagos-app/vllm0.32.0-thead-ppu2.1.0:2.3.0-0.5.0.dev0_g814b6d3.d20261117",
+            "harbor.baai.ac.cn/flagos-runtime/flagos-runtime-thead-ppu2.2.1:2.3.0",
+        )
+        self.assertEqual(
+            flaggems_vllm_by_name["BI-V150"]["container_image"],
+            "harbor.baai.ac.cn/flagos-test/vllm0.32.0-iluvatar-corex5.0.1:0.5.0-2.3.0-202612010856",
         )
 
     def test_configured_repositories_have_runtime_probes(self):
