@@ -56,6 +56,10 @@ echo "[Install script] MUSA runtime libraries from ${MUSA}"
 echo "${MUSA}" > /etc/ld.so.conf.d/flagos-musa.conf
 ldconfig
 
+# Pair the MUSA tvm-ffi build with the tilelang wheel the repo installs.
+"${PYTHON}" -m pip install --no-deps \
+  "apache-tvm-ffi @ https://dl.mthreads.com/repo/api/pypi/pypi/apache-tvm-ffi/0.1.11.post1+musa.1/apache_tvm_ffi-0.1.11.post1+musa.1-cp310-cp310-linux_x86_64.whl#sha256=0ae0db276c1046f14bca10cf6f2d32506a79653c1d3a304c960b41587331a16a"
+
 find_box() {
   "${PYTHON}" -c "
 import importlib.util, pathlib
