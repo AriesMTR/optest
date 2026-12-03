@@ -51,6 +51,9 @@ REASON_ABSENT = "absent-from-baseline"
 # Why a baseline entry is retained.
 REASON_PRESENT = "present-in-baseline"
 REASON_NOT_CANDIDATE = "not-collected-this-run"
+# Why an operator this run could have collected was left for a later run: it
+# did not fit under the run's --limit. See plan_refresh's `limit`.
+REASON_OVER_LIMIT = "deferred-over-limit"
 
 # Framework packages whose version is recorded per operator as a label for
 # provenance tracking. The baseline is collected inside the target framework's
@@ -106,14 +109,32 @@ def load_baseline(path):
     return data
 
 
+# Bookkeeping keys a baseline may carry alongside its operators. They are named
+# explicitly rather than recognised by their "_" prefix: a FlagGems operator is
+# named after its aten overload, and 31 of those legitimately start with "_"
+# (_conj, _aminmax, _linalg_svd, _logcumsumexp, ...). Excluding every
+# "_"-prefixed key made those operators invisible to this planner -- never
+# judged stale, never re-collected, never protected by restore_missing() --
+# while publishable() still carried them into the published file, so they
+# became data that no refresh could ever update or grade.
+BOOKKEEPING_KEYS = ("_environment", "_scaling_factors", "_incremental")
+
+
 def operator_entries(baseline):
-    """Operator entries of a baseline, without "_"-prefixed bookkeeping keys
-    (_environment, _scaling_factors, _incremental). A non-dict entry is dropped:
-    it cannot carry a label or be published as an operator."""
+    """Operator entries of a baseline, without its bookkeeping keys.
+
+    An operator entry is a dict carrying a "shapes" map, which every collected
+    entry has (see the collector's entry construction). Requiring it keeps a
+    future bookkeeping key out even if it is not in BOOKKEEPING_KEYS yet, and
+    drops a non-dict entry: it cannot carry a label or be published as an
+    operator.
+    """
     return {
         name: entry
         for name, entry in baseline.items()
-        if not name.startswith("_") and isinstance(entry, dict)
+        if name not in BOOKKEEPING_KEYS
+        and isinstance(entry, dict)
+        and "shapes" in entry
     }
 
 
@@ -130,6 +151,7 @@ class RefreshPlan:
     mode: str
     label: dict
     baseline_path: str | None
+    limit: int | None = None
     collect: list = field(default_factory=list)
     retained: dict = field(default_factory=dict)
     reasons: dict = field(default_factory=dict)
@@ -137,6 +159,11 @@ class RefreshPlan:
     # re-collection can fall back to the published entry (see restore_missing).
     previous: dict = field(default_factory=dict)
     restored: list = field(default_factory=list)
+    # Operators absent from the baseline that this run did not queue because
+    # they did not fit under --limit. They are neither collected nor retained
+    # (there is no published entry to retain), so they simply stay absent and
+    # the next run picks them up.
+    deferred: list = field(default_factory=list)
     # Bookkeeping keys (`_environment`, `_scaling_factors`) taken from the
     # previous baseline because no collecting child reported one. Non-empty
     # means the published provenance describes the earlier run, not this one.
@@ -156,6 +183,11 @@ class RefreshPlan:
             f"[refresh] collect {len(self.collect)}, "
             f"retain {len(self.retained)} baseline operator(s)",
         ]
+        if self.deferred:
+            lines.append(
+                f"[refresh] limit {self.limit}: {len(self.deferred)} operator(s) "
+                f"left for a later run, starting at {self.deferred[0]}"
+            )
         by_reason = {}
         for name in self.collect:
             by_reason.setdefault(self.reasons.get(name), []).append(name)
@@ -174,6 +206,9 @@ class RefreshPlan:
             "collected": sorted(self.collect),
             "retained": sorted(self.retained),
             "restored_after_failure": sorted(self.restored),
+            # Operators this run deliberately left for a later one (--limit).
+            "limit": self.limit,
+            "deferred": sorted(self.deferred),
             # Which bookkeeping keys describe the previous run rather than this
             # one, because no collecting child reported them.
             "carried_over_metadata": list(self.carried_over),
@@ -182,7 +217,7 @@ class RefreshPlan:
 
 
 def plan_refresh(
-    candidates, baseline, label, mode=MODE_INCREMENTAL, baseline_path=None
+    candidates, baseline, label, mode=MODE_INCREMENTAL, baseline_path=None, limit=None
 ):
     """Build the plan for one refresh run.
 
@@ -190,12 +225,33 @@ def plan_refresh(
     baseline:   the parsed published baseline (see load_baseline).
     label:      {framework: version} of the collecting container (detect_label).
     mode:       MODE_INCREMENTAL or MODE_FULL.
+    limit:      at most this many operators are queued; the rest are deferred
+                to a later run. It exists to split a library too large for one
+                job (FlagGems: 1193 operators) into successive runs, and works
+                only because incremental mode treats an operator already in the
+                baseline as done: each run commits what it collected, so the
+                next one starts where this one stopped, and a re-run after a
+                crash resumes instead of repeating. That makes it meaningless
+                in full mode, which ignores the baseline and would re-collect
+                the same first `limit` operators forever, so the combination is
+                rejected rather than silently stalling.
     """
     if mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}; expected one of {', '.join(MODES)}")
+    if limit is not None:
+        if limit <= 0:
+            raise ValueError(f"limit must be positive, got {limit}")
+        if mode == MODE_FULL:
+            raise ValueError(
+                f"limit is only supported in {MODE_INCREMENTAL} mode: "
+                f"{MODE_FULL} mode ignores the baseline, so every run would "
+                f"re-collect the same first {limit} operator(s)"
+            )
 
     candidates = sorted(set(candidates))
-    plan = RefreshPlan(mode=mode, label=dict(label or {}), baseline_path=baseline_path)
+    plan = RefreshPlan(
+        mode=mode, label=dict(label or {}), baseline_path=baseline_path, limit=limit
+    )
 
     if mode == MODE_FULL:
         plan.collect = list(candidates)
@@ -213,6 +269,15 @@ def plan_refresh(
         else:
             plan.retained[name] = entry
             plan.reasons[name] = REASON_PRESENT
+
+    # Over --limit: keep the first `limit` in candidate order (sorted, so the
+    # split is deterministic and successive runs neither overlap nor skip) and
+    # defer the rest. A deferred operator stays absent from the baseline, which
+    # is exactly what makes the next run pick it up.
+    if limit is not None and len(plan.collect) > limit:
+        plan.collect, plan.deferred = plan.collect[:limit], plan.collect[limit:]
+        for name in plan.deferred:
+            plan.reasons[name] = REASON_OVER_LIMIT
 
     # Baseline operators outside this run's candidate set: removed from the
     # target repo, or filtered out by --ops. Retained so a narrowed run does

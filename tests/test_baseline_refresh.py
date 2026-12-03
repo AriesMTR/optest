@@ -276,6 +276,131 @@ def test_metadata_and_summary_describe_the_plan(tmp_path):
     assert "fresh" in text
 
 
+def test_an_operator_named_after_an_underscore_aten_overload_is_an_operator():
+    # FlagGems names each baseline operator after its aten overload, and 31 of
+    # those start with "_" (_conj, _aminmax, _linalg_svd, ...). While the
+    # planner recognised operators by the absence of that prefix they were
+    # invisible to it: never judged stale, never re-collected, never restored
+    # after a failure, yet still published.
+    baseline = {
+        "_environment": {"hardware": {}},
+        "_scaling_factors": {"chips": []},
+        "_incremental": {"mode": "incremental"},
+        "_conj": entry(VLLM_32),
+        "abs": entry(VLLM_32),
+    }
+    assert sorted(refresh.operator_entries(baseline)) == ["_conj", "abs"]
+
+
+def test_a_bookkeeping_key_is_not_mistaken_for_an_operator():
+    # The replacement rule is structural, so a bookkeeping key stays out even
+    # when it is not named in BOOKKEEPING_KEYS: it carries no "shapes" map.
+    baseline = {
+        "_environment": {"hardware": {}},
+        "_future_bookkeeping": {"whatever": 1},
+        "not_a_dict": "x",
+        "real_op": entry(VLLM_32),
+    }
+    assert list(refresh.operator_entries(baseline)) == ["real_op"]
+
+
+def test_an_underscore_operator_already_published_is_retained_not_re_collected():
+    # The concrete cost of the old prefix rule: _conj was never found among the
+    # baseline entries, so every incremental run classified it "absent" and
+    # re-collected it -- one full operator slot per run, forever -- while the
+    # operators that really were new got the same treatment and no more.
+    baseline = {"_environment": {}, "_conj": entry(VLLM_32), "abs": entry(VLLM_32)}
+    plan = refresh.plan_refresh(["_conj", "abs", "new_op"], baseline, VLLM_32)
+    assert plan.collect == ["new_op"]
+    assert sorted(plan.retained) == ["_conj", "abs"]
+    assert plan.reasons["_conj"] == refresh.REASON_PRESENT
+
+
+class TestBatchLimit:
+    """--limit splits a library too large for one job across successive runs."""
+
+    @staticmethod
+    def _names(count, start=0):
+        return [f"op{i:04d}" for i in range(start, start + count)]
+
+    def test_a_limited_run_queues_the_first_batch_and_defers_the_rest(self):
+        plan = refresh.plan_refresh(self._names(5), {}, VLLM_32, limit=2)
+        assert plan.collect == ["op0000", "op0001"]
+        assert plan.deferred == ["op0002", "op0003", "op0004"]
+        # A deferred operator is not retained either: there is no published
+        # entry to retain, and staying absent is what queues it next time.
+        assert plan.retained == {}
+        assert plan.reasons["op0002"] == refresh.REASON_OVER_LIMIT
+
+    def test_successive_runs_advance_without_overlapping_or_skipping(self):
+        names = self._names(5)
+        baseline, seen = {}, []
+        for _ in range(3):
+            plan = refresh.plan_refresh(names, baseline, VLLM_32, limit=2)
+            seen.extend(plan.collect)
+            # What a run collects is committed, which is what the next run sees.
+            for name in plan.collect:
+                baseline[name] = entry(VLLM_32)
+        assert seen == names
+        assert len(set(seen)) == len(names)
+
+    def test_a_re_run_after_a_crash_resumes_instead_of_repeating(self):
+        # The first batch was collected and committed, the second died before
+        # committing anything.
+        baseline = {name: entry(VLLM_32) for name in self._names(2)}
+        plan = refresh.plan_refresh(self._names(5), baseline, VLLM_32, limit=2)
+        assert plan.collect == ["op0002", "op0003"]
+        assert sorted(plan.retained) == ["op0000", "op0001"]
+
+    def test_a_limit_the_remaining_work_fits_under_defers_nothing(self):
+        plan = refresh.plan_refresh(self._names(2), {}, VLLM_32, limit=200)
+        assert plan.collect == self._names(2)
+        assert plan.deferred == []
+        assert "limit 200" not in "\n".join(plan.summary_lines())
+
+    def test_a_limit_in_full_mode_is_rejected(self):
+        # Full mode ignores the baseline, so every run would re-collect the
+        # same first `limit` operators and the batch would never advance.
+        with pytest.raises(ValueError, match="only supported in incremental"):
+            refresh.plan_refresh(
+                self._names(5), {}, VLLM_32, mode=refresh.MODE_FULL, limit=2
+            )
+
+    @pytest.mark.parametrize("limit", [0, -1])
+    def test_a_non_positive_limit_is_rejected(self, limit):
+        with pytest.raises(ValueError, match="must be positive"):
+            refresh.plan_refresh(self._names(5), {}, VLLM_32, limit=limit)
+
+    def test_the_plan_states_what_is_left_for_a_later_run(self):
+        plan = refresh.plan_refresh(self._names(5), {}, VLLM_32, limit=2)
+        text = "\n".join(plan.summary_lines())
+        assert "limit 2: 3 operator(s) left for a later run" in text
+        assert "starting at op0002" in text
+        meta = plan.metadata()
+        assert meta["limit"] == 2
+        assert meta["deferred"] == ["op0002", "op0003", "op0004"]
+
+
+def test_the_workflow_passes_the_batch_limit_to_the_collector():
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "nv_baseline.yaml").read_text()
+    )
+    # YAML 1.1 parses the bare key "on" as the boolean True.
+    triggers = workflow.get("on") or workflow[True]
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert "max_ops" in inputs
+    assert inputs["max_ops"]["default"] == ""
+    job = workflow["jobs"]["collect"]
+    assert job["env"]["MAX_OPS"] == "${{ github.event.inputs.max_ops }}"
+    step = next(s for s in job["steps"] if s["name"] == "Run NV baseline collection")
+    run = step["run"]
+    # Passed as an array so an empty max_ops adds no argument at all, and
+    # refused outright in full mode rather than stalling run after run.
+    assert 'LIMIT_ARGS=(--limit "${MAX_OPS}")' in run
+    assert '"${LIMIT_ARGS[@]}"' in run
+    assert 'if [ "${MODE}" != "incremental" ]; then' in run
+
+
 def test_real_published_baselines_are_fully_labeled():
     """Every committed baseline must carry a comparable label on every
     operator; otherwise an incremental refresh degenerates into a full one."""
@@ -574,7 +699,27 @@ class TestWorkflowWiring:
         status = {"tasks": {}}
         self.run_classify(script, {"__name__": "classify"}, status, expect_exit=1)
 
-    def run_classify(self, script, namespace, status, expect_exit):
+    def test_classify_blames_the_upstream_step_when_collection_was_skipped(self):
+        # An earlier step (dependency install, checkout, GPU check) failing
+        # skips collection; classify must not report it as a collector crash.
+        script = self.step("Classify collection result")["run"]
+        out = self.run_classify(
+            script,
+            {"__name__": "classify"},
+            {"tasks": {}},
+            expect_exit=1,
+            collect_outcome="skipped",
+        )
+        assert "committable=false" in out
+
+    def test_classify_step_reads_the_collection_step_outcome(self):
+        step = self.step("Classify collection result")
+        assert step["env"]["COLLECT_OUTCOME"] == "${{ steps.collect.outcome }}"
+        assert self.step("Run NV baseline collection")["id"] == "collect"
+
+    def run_classify(
+        self, script, namespace, status, expect_exit, collect_outcome="success"
+    ):
         import tempfile
 
         with tempfile.TemporaryDirectory() as directory:
@@ -590,7 +735,11 @@ class TestWorkflowWiring:
 
             with mock.patch.dict(
                 os.environ,
-                {"OUTPUT": str(output), "GITHUB_OUTPUT": str(github_output)},
+                {
+                    "OUTPUT": str(output),
+                    "GITHUB_OUTPUT": str(github_output),
+                    "COLLECT_OUTCOME": collect_outcome,
+                },
             ):
                 with pytest.raises(SystemExit) as excinfo:
                     exec(compile(script, "classify", "exec"), namespace)

@@ -2,10 +2,12 @@
 
 import argparse
 import csv
+import hashlib
 import importlib
 import io
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -222,6 +224,43 @@ def _build_per_kernel(agg, tensor_metric):
     return per_kernel
 
 
+# Longest shape fragment kept in an NCU report file name. The whole name must
+# stay well inside the 255-byte filesystem limit once ncu appends ".ncu-rep".
+_TAG_SHAPE_LIMIT = 80
+_TAG_UNSAFE = re.compile(r"[^0-9A-Za-z._-]+")
+
+
+def _report_tag(op_name, shape, dtype_str):
+    """Build a file-safe, collision-free name for an operator's NCU report.
+
+    key_shape() may return a sequence of dimensions ([128, 256]) or an opaque
+    string: grouped_gemma_rmsnorm returns json.dumps(binding) and
+    triton_reshape_and_cache_flash_per_token_head_quant a slash-joined
+    descriptor. Joining a string with "x" iterates its characters and carries
+    "/", "{", "\"" and spaces into the --export path, so ncu either writes the
+    report into a directory that does not exist or fails outright with
+    "Unable to write to file"; either way the operator silently loses every NCU
+    metric. The same characters also break the glob that looks the report back
+    up. Normalize both shapes of input to one flat token and append a digest of
+    the original so two shapes cannot collide once the token is truncated.
+    """
+    if isinstance(shape, bytes):
+        parts = [shape.decode("utf-8", "replace")]
+    elif isinstance(shape, str):
+        parts = [shape]
+    else:
+        try:
+            parts = [str(part) for part in shape]
+        except TypeError:
+            parts = [str(shape)]
+    raw = "x".join(parts)
+    digest = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:8]
+    fragment = _TAG_UNSAFE.sub("_", raw).strip("_")[:_TAG_SHAPE_LIMIT].strip("_")
+    dtype = _TAG_UNSAFE.sub("_", dtype_str.split(".")[-1]).strip("_")
+    middle = f"{fragment}_{digest}" if fragment else digest
+    return f"{op_name}_{middle}_{dtype}"
+
+
 def profile_with_ncu(
     op_name, profile_script, shape, dtype_str, report_dir=None, ncu_repeats=1
 ):
@@ -252,7 +291,13 @@ torch.cuda.nvtx.range_pop()"""
         if single_exec in profile_script:
             wrapped_script = profile_script.replace(single_exec, loop_exec)
         else:
-            # Fallback: script structure different than expected, don't modify
+            # Fallback: script structure different than expected, don't modify.
+            # Say so: a silent fallback turns the retry into a second identical
+            # run and hides why the operator still reports no kernels.
+            print(
+                f"  ! {op_name}: profile script does not match the expected NVTX"
+                f" block, retrying without the {ncu_repeats}x loop"
+            )
             wrapped_script = profile_script
     else:
         wrapped_script = profile_script
@@ -263,7 +308,7 @@ torch.cuda.nvtx.range_pop()"""
 
     report_dir = Path(report_dir) if report_dir else Path(tempfile.gettempdir())
     report_dir.mkdir(parents=True, exist_ok=True)
-    tag = f"{op_name}_{'x'.join(map(str, shape))}_{dtype_str.split('.')[-1]}"
+    tag = _report_tag(op_name, shape, dtype_str)
     report_base = report_dir / tag
 
     def _err_msg(cp):
@@ -277,8 +322,6 @@ torch.cuda.nvtx.range_pop()"""
             "--nvtx",
             "--nvtx-include",
             "kiro_target/",
-            "--profile-from-start",
-            "off",
             "--force-overwrite",
             "--export",
             str(report_base),
@@ -372,10 +415,24 @@ torch.cuda.nvtx.range_pop()"""
 
         # If no kernels captured and this was the first attempt (ncu_repeats=1),
         # retry with increased repetitions to help NCU capture fast kernels
-        if len(per_kernel) == 0 and ncu_repeats == 1:
-            print("  → NCU captured no kernels, retrying with 100 repetitions")
-            return profile_with_ncu(
-                op_name, profile_script, shape, dtype_str, report_dir, ncu_repeats=100
+        if len(per_kernel) == 0:
+            if ncu_repeats == 1:
+                print("  → NCU captured no kernels, retrying with 100 repetitions")
+                return profile_with_ncu(
+                    op_name,
+                    profile_script,
+                    shape,
+                    dtype_str,
+                    report_dir,
+                    ncu_repeats=100,
+                )
+            # The retry captured nothing either. Say so per record: this is the
+            # only point that knows the metrics are gone, and a record that
+            # keeps its latency and loses every NCU metric otherwise looks
+            # complete in the published baseline.
+            print(
+                f"  ✗ NCU captured no kernels after {ncu_repeats} repetitions:"
+                f" {shape} {dtype_str} keeps its latency and no NCU metric"
             )
 
         return result
@@ -937,6 +994,7 @@ def collect_baseline(
     ops_dir=None,
     mode=baseline_refresh.MODE_INCREMENTAL,
     baseline_path=None,
+    limit=None,
 ):
     if device is not None:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(device)
@@ -1003,6 +1061,7 @@ def collect_baseline(
         _detect_operator_label(),
         mode=mode,
         baseline_path=str(baseline_path) if baseline_path else None,
+        limit=limit,
     )
     for line in plan.summary_lines():
         print(line)
@@ -1120,9 +1179,9 @@ if __name__ == "__main__":
         default=baseline_refresh.MODE_INCREMENTAL,
         help="refresh mode (default incremental). incremental: compare each "
         "operator against --baseline and only re-collect those absent from "
-        "it or whose framework version label changed, carrying the rest "
-        "over unchanged. full: ignore the baseline and re-collect every "
-        "selected operator",
+        "it, carrying the rest over unchanged; the stored framework version "
+        "label is recorded for provenance but not compared. full: ignore the "
+        "baseline and re-collect every selected operator",
     )
     parser.add_argument(
         "--baseline",
@@ -1131,6 +1190,17 @@ if __name__ == "__main__":
         "(e.g. data/op_vllm_perf_baseline.json). A missing file means every "
         "operator is new. Ignored by --mode full; without it an "
         "incremental run has nothing to compare and collects everything",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="collect at most this many operators in this run and leave the "
+        "rest for a later one (incremental mode only; rejected with --mode "
+        "full, which ignores the baseline and would re-collect the same "
+        "operators every run). Use it to split a library too large for one "
+        "job: each run commits what it collected, so the next run starts "
+        "where this one stopped. Default: no limit",
     )
     parser.add_argument(
         "--check",
@@ -1185,6 +1255,7 @@ if __name__ == "__main__":
             ops_dir=args.ops_dir,
             mode=args.mode,
             baseline_path=args.baseline,
+            limit=args.limit,
         )
     except ValueError as exc:
         # An unreadable --baseline is a usage error, not a crash: report it

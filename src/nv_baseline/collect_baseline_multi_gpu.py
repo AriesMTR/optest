@@ -238,10 +238,10 @@ def _collect(args, *, execute=run_process):
     if output.exists():
         raise ValueError("output exists; choose another path")
 
-    # Decide what this run measures. Incremental mode (the default) keeps the
-    # baseline entries whose framework version label still matches this
-    # container and only queues the rest, so a refresh costs GPU time
-    # proportional to what actually changed.
+    # Decide what this run measures. Incremental mode (the default) keeps every
+    # entry already in the baseline and only queues the operators absent from
+    # it, so a refresh costs GPU time proportional to what the baseline is
+    # missing. --limit caps how many of those this run takes.
     baseline_path = getattr(args, "baseline", None)
     mode = getattr(args, "mode", baseline_refresh.MODE_INCREMENTAL)
     base = baseline_refresh.load_baseline(baseline_path)
@@ -251,6 +251,7 @@ def _collect(args, *, execute=run_process):
         baseline_refresh.detect_label(),
         mode=mode,
         baseline_path=str(baseline_path) if baseline_path else None,
+        limit=getattr(args, "limit", None),
     )
     for line in plan.summary_lines():
         print(line, flush=True)
@@ -480,17 +481,27 @@ def main():
         choices=baseline_refresh.MODES,
         default=baseline_refresh.MODE_INCREMENTAL,
         help="refresh mode (default incremental): only re-collect operators "
-        "absent from --baseline or whose framework version label changed; "
-        "full re-collects everything",
+        "absent from --baseline (the stored framework version label is "
+        "recorded for provenance, not compared); full re-collects everything",
     )
     parser.add_argument(
         "--baseline",
         default=None,
         help="published baseline JSON the incremental mode compares against",
     )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="collect at most this many operators in this run and leave the "
+        "rest for a later one (incremental mode only). Each run commits what "
+        "it collected, so the next run starts where this one stopped",
+    )
     args = parser.parse_args()
     if args.op_timeout <= 0:
         parser.error("--op-timeout must be positive")
+    if args.limit is not None and args.limit <= 0:
+        parser.error("--limit must be positive")
     try:
         return collect(args)
     except ValueError as exc:

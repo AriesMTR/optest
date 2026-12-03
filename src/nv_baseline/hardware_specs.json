@@ -229,22 +229,22 @@
       "vendor": "iluvatar",
       "chip": "BI-V150",
       "measured": {
-        "memory_gib": 63.5,
-        "bandwidth_gbps": 1151.1,
+        "memory_gib": 32.0,
+        "bandwidth_gbps": 595.392,
         "tensor": {
-          "bf16": 211.21,
-          "fp16": 210.45,
-          "fp32": 45.69,
+          "bf16": 117.926,
+          "fp16": 122.536,
+          "fp32": 32.68,
           "tf32": null,
-          "int8": 755.5,
+          "int8": 360.446,
           "fp64": null,
-          "fp8": null
+          "fp8": 103.375
         },
         "vector": {
-          "bf16": 30.78,
-          "fp16": 31.32,
-          "fp32": 15.32,
-          "int8": 16.0,
+          "bf16": 30.778,
+          "fp16": 31.319,
+          "fp32": 15.316,
+          "int8": 15.997,
           "fp64": null,
           "fp8": null
         }

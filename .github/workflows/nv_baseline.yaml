@@ -26,14 +26,18 @@
 #
 # Refresh modes (the `mode` input, default incremental):
 #   incremental - compare every operator module against the committed
-#                 data/<output>.json. An operator whose stored `label` (the
-#                 framework version it was collected against: vllm / sglang /
-#                 deepspeed) equals the version installed in this container is
-#                 carried over unchanged; one that is absent from the baseline
-#                 or carries a different label is re-collected. The produced
-#                 file is the merged baseline, so GPU time is spent only on
-#                 what actually changed.
+#                 data/<output>.json: an operator already in it is carried over
+#                 unchanged, one absent from it is collected. The produced file
+#                 is the merged baseline, so GPU time is spent only on what the
+#                 baseline does not have yet. Each operator still records the
+#                 `label` (the framework version it was collected against) for
+#                 provenance, but the decision does not compare it.
 #   full        - ignore the committed baseline and re-collect every operator.
+#
+# A library too large for one job is split with the `max_ops` input: the run
+# collects at most that many operators and commits them, so the next run (same
+# inputs) continues where it stopped. It needs incremental mode, which is what
+# makes an already-collected operator count as done.
 #
 # Example of the collector command this workflow runs:
 #   python3 src/nv_baseline/collect_baseline_nvidia.py \
@@ -80,6 +84,10 @@ on:
         options:
           - incremental
           - full
+      max_ops:
+        description: 'Collect at most this many operators this run, leaving the rest for a later one (incremental mode only). Empty = no limit. Use it for a library too large for one job, e.g. 200 for FlagGems (1193 operators): each run commits what it collected and the next starts where it stopped.'
+        required: false
+        default: ''
       auto_update:
         description: 'Commit the generated baseline json into the optest data/ dir.'
         required: false
@@ -178,6 +186,8 @@ jobs:
       TARGET_REF: ${{ github.event.inputs.ref }}
       # When true, the generated baseline json is committed into data/.
       AUTO_UPDATE: ${{ github.event.inputs.auto_update }}
+      # Empty = no limit; see the max_ops dispatch input.
+      MAX_OPS: ${{ github.event.inputs.max_ops }}
       # incremental (default) compares every operator against the committed
       # data/${OUTPUT} and only re-collects what is missing from it or whose
       # framework version label changed; full ignores it and re-collects all.
@@ -569,6 +579,7 @@ jobs:
       # decides the final failed/warning/pass verdict. Only the pre-flight
       # checks here are hard failures.
       - name: Run NV baseline collection
+        id: collect
         shell: bash --login -o pipefail {0}
         run: |
           set -e
@@ -598,7 +609,28 @@ jobs:
           # hangs); 3600 = 1h. Overrides the collector's 1800s default.
           OP_TIMEOUT=3600
           echo "[Collect] Per-op timeout: ${OP_TIMEOUT}s"
-          echo "[Collect] Command: python3 src/nv_baseline/collect_baseline_nvidia.py --device ${DEVICE} --output ${OUTPUT} --ops-dir ${OPS_DIR} --op-timeout ${OP_TIMEOUT} --mode ${MODE} --baseline ${BASE_JSON}"
+          # Optional batch size. Only incremental mode can advance across runs
+          # (an operator already in the baseline counts as done), so a limit in
+          # full mode would re-collect the same operators every run; refuse it
+          # here rather than let the collector fail after the container is up.
+          LIMIT_ARGS=()
+          if [ -n "${MAX_OPS:-}" ]; then
+            if ! [ "${MAX_OPS}" -gt 0 ] 2>/dev/null; then
+              echo "[Collect] ERROR: max_ops must be a positive integer, got '${MAX_OPS}'"
+              exit 1
+            fi
+            if [ "${MODE}" != "incremental" ]; then
+              echo "[Collect] ERROR: max_ops requires mode=incremental (got '${MODE}')."
+              echo "[Collect] Full mode ignores the baseline, so every run would"
+              echo "[Collect] re-collect the same first ${MAX_OPS} operator(s)."
+              exit 1
+            fi
+            LIMIT_ARGS=(--limit "${MAX_OPS}")
+            echo "[Collect] Batch size: at most ${MAX_OPS} operator(s) this run"
+          else
+            echo "[Collect] Batch size: unlimited"
+          fi
+          echo "[Collect] Command: python3 src/nv_baseline/collect_baseline_nvidia.py --device ${DEVICE} --output ${OUTPUT} --ops-dir ${OPS_DIR} --op-timeout ${OP_TIMEOUT} --mode ${MODE} --baseline ${BASE_JSON} ${LIMIT_ARGS[*]}"
           # Capture the collector's exit code without failing the step; the
           # classify step makes the final call from the produced JSON.
           set +e
@@ -608,7 +640,8 @@ jobs:
             --ops-dir "${OPS_DIR}" \
             --op-timeout "${OP_TIMEOUT}" \
             --mode "${MODE}" \
-            --baseline "${BASE_JSON}"
+            --baseline "${BASE_JSON}" \
+            "${LIMIT_ARGS[@]}"
           rc=$?
           echo "[Collect] collector exit code: ${rc}"
 
@@ -636,6 +669,12 @@ jobs:
         id: classify
         if: always()
         shell: python3 {0}
+        env:
+          # "success" unless an earlier step (dependency install, checkout, GPU
+          # pre-flight) failed and skipped collection. Without it a skipped
+          # collection is graded as a collector crash, which sends whoever
+          # reads the summary to the wrong step.
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
         run: |
           import json
           import os
@@ -657,6 +696,16 @@ jobs:
           status_path = pathlib.Path(f"{os.environ['OUTPUT']}.work") / "status.json"
           # Crash/interrupt cases below: the artifact is missing or untrustworthy,
           # so grade failed AND committable=false (never overwrites data/).
+          collect_outcome = os.environ.get("COLLECT_OUTCOME", "success")
+          if collect_outcome != "success":
+              # Collection never ran (or died in the step itself); the missing
+              # artifact is a consequence, not the cause.
+              print(
+                  f"::error::collection step did not succeed "
+                  f"(outcome={collect_outcome}); see the collection step log"
+              )
+              emit("failed", False)
+              sys.exit(1)
           if not output.exists():
               print("::error::baseline output missing; collector likely crashed")
               emit("failed", False)
@@ -746,16 +795,25 @@ jobs:
           import os
           import pathlib
 
+          BOOKKEEPING = {"_environment", "_scaling_factors", "_incremental"}
+
+
           def op_keys(path):
-              # Top-level operator keys only (skip "_environment",
-              # "_scaling_factors", and any other "_"-prefixed bookkeeping).
+              # Operator keys only. Selected the same way as operator_entries()
+              # in baseline_refresh.py -- a dict carrying a "shapes" map --
+              # because a FlagGems operator may itself start with "_" (_conj,
+              # _aminmax, ...), so the prefix cannot tell the two apart.
               try:
                   data = json.loads(pathlib.Path(path).read_text())
               except (ValueError, OSError):
                   return set()
               if not isinstance(data, dict):
                   return set()
-              return {k for k in data if not k.startswith("_")}
+              return {
+                  k
+                  for k, v in data.items()
+                  if k not in BOOKKEEPING and isinstance(v, dict) and "shapes" in v
+              }
 
           output = os.environ["OUTPUT"]
           produced = op_keys(output)
@@ -796,6 +854,22 @@ jobs:
                   f"[Summary] carried over from the committed baseline: "
                   f"{len(incremental.get('retained', []))}"
               )
+              # Batched run (max_ops): the operators this run deliberately left
+              # for a later one. Stated here so the run says how many more are
+              # needed instead of looking like a complete refresh.
+              deferred = incremental.get("deferred") or []
+              if deferred:
+                  limit = incremental.get("limit")
+                  runs_left = -(-len(deferred) // limit) if limit else "?"
+                  print(
+                      f"[Summary] deferred by max_ops={limit}: {len(deferred)} "
+                      f"operator(s) still to collect, about {runs_left} more run(s); "
+                      f"next run starts at {deferred[0]}"
+                  )
+                  print(
+                      f"::notice::batched refresh: {len(deferred)} operator(s) "
+                      f"remain, re-run this workflow with the same inputs"
+                  )
               # Temporary workaround at IGNORE_LOCAL_VERSION in
               # baseline_refresh.py: operators kept although the installed
               # framework build differs in its local version (DeepSpeed from an
@@ -858,14 +932,26 @@ jobs:
           import sys
 
 
+          BOOKKEEPING = {"_environment", "_scaling_factors", "_incremental"}
+
+
           def ops(path):
+              # Same rule as operator_entries() in baseline_refresh.py: an
+              # operator is a dict carrying a "shapes" map. A "_" prefix does
+              # not mark bookkeeping -- 31 FlagGems operators are named after
+              # an aten overload that starts with one (_conj, _aminmax, ...) --
+              # so a prefix test here could not see those operators being lost.
               try:
                   data = json.loads(pathlib.Path(path).read_text())
               except (ValueError, OSError):
                   return None
               if not isinstance(data, dict):
                   return None
-              return {k for k in data if not k.startswith("_")}
+              return {
+                  k
+                  for k, v in data.items()
+                  if k not in BOOKKEEPING and isinstance(v, dict) and "shapes" in v
+              }
 
 
           produced = ops(os.environ["SRC"])

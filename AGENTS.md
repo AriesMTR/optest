@@ -377,12 +377,29 @@ update the matching sections in `README.md` and `README.zh-CN.md`.
 dispatch input selects how:
 
 - `incremental` (default) re-collects only operators that are absent from the
-  committed baseline or whose stored `label` differs from the framework version
-  installed in the collecting container, and carries every other published
-  entry into the new output unchanged. The produced file is therefore the
-  merged, complete baseline.
+  committed baseline, and carries every other published entry into the new
+  output unchanged. The produced file is therefore the merged, complete
+  baseline. Each entry still records the `label` (the framework version it was
+  collected against) for provenance, but `plan_refresh` does not compare it:
+  presence in the baseline is the whole decision. A framework upgrade
+  therefore re-collects nothing on its own - force it with `full` mode, or by
+  deleting the entries to redo.
 - `full` ignores the committed baseline and re-collects every selected
   operator, the behavior before the modes existed.
+
+The `max_ops` dispatch input (`--limit` on both collectors) caps how many
+operators one run collects and defers the rest, for a library too large for a
+single job: FlagGems has 1193 operators, and at 200 per run six runs cover it.
+Deferred operators stay absent from the baseline, which is exactly what makes
+the next run with the same inputs continue where the previous one stopped; a
+re-run after a crash resumes rather than repeating. The split is deterministic
+(candidates are sorted), so successive runs neither overlap nor skip. It
+requires `incremental` mode and `auto_update` - the batch has to be committed
+for the next run to see it done - and `plan_refresh` rejects a limit in `full`
+mode, which ignores the baseline and would re-collect the same first `limit`
+operators every run. The plan records `limit` and `deferred` in
+`status.json`, and the workflow summary says how many operators and runs are
+left.
 
 The decision lives in one place, `src/nv_baseline/baseline_refresh.py`
 (`plan_refresh`), which both the single-card collector and the multi-GPU
@@ -391,8 +408,16 @@ scheduler call; neither re-implements the comparison. It also owns
 `deepspeed`) that each operator entry is labeled with. Add a framework to
 `LABEL_FRAMEWORKS` there, not in the collectors.
 
-`IGNORE_LOCAL_VERSION` in that module is a **temporary workaround**, currently
-holding `deepspeed`: its entries are compared on the public version only, with
+`IGNORE_LOCAL_VERSION` is **not currently implemented**: label comparison was
+removed from `plan_refresh` in #76 along with `IGNORE_LOCAL_VERSION` itself and
+the `local_version_ignored` reporting, so the paragraph below describes a
+mechanism the code no longer has, and nothing re-collects on a version change.
+Decide whether label comparison should come back before relying on any of it.
+The description is kept because the DeepSpeed problem it solved is real and
+will return with the comparison.
+
+`IGNORE_LOCAL_VERSION` in that module was a **temporary workaround**, holding
+`deepspeed`: its entries are compared on the public version only, with
 the PEP 440 local segment dropped (`0.20.1+b5e0ba6` -> `0.20.1`). FlagTrain
 installs DeepSpeed from an unpinned `git clone` of main (both the workflow step
 and FlagTrain's `baseline/README.md` prescribe that), and DeepSpeed appends the
@@ -439,8 +464,15 @@ Behavior worth preserving when changing this flow:
   `${OUTPUT}.work/status.json` under `incremental`, which the workflow grades
   and summarizes from and uploads as an artifact. It is deliberately NOT in the
   published baseline, which carries measurements and provenance only. Keep any
-  new bookkeeping key `_`-prefixed; consumers identify operators by the absence
-  of that prefix.
+  new bookkeeping key `_`-prefixed AND add it to `BOOKKEEPING_KEYS` in
+  `baseline_refresh.py`. The prefix alone does not identify bookkeeping: a
+  FlagGems operator is named after its aten overload and 31 of those start with
+  `_` (`_conj`, `_aminmax`, `_linalg_svd`, ...), so `operator_entries` selects
+  operators structurally - a dict carrying a `shapes` map, which every
+  collected entry has - and excludes the named bookkeeping keys. Do not
+  re-introduce a prefix test: while one was in place those operators were
+  classified absent and re-collected on every incremental run, and the
+  published-baseline label contract skipped them.
 
 `tests/test_baseline_refresh.py` covers the planner, the scheduler path with a
 stubbed collector subprocess, and the workflow's classify/update steps. The
