@@ -14,10 +14,11 @@
 
 # Build the standalone per-vendor container images (build-only by default).
 #
-# This coexists with the shared app-image.yaml / configs.yaml / gen_matrix.py
-# system; it does NOT read configs.yaml. It drives the self-describing
-# Dockerfiles under container/<app>/<vendor>-<backend>-<runtime>.Dockerfile (see
-# container/README.md, "Standalone per-vendor Dockerfiles").
+# This is the standalone per-vendor container build system. It drives the
+# self-describing Dockerfiles under
+# container/<app>/<vendor>-<backend>-<runtime>.Dockerfile (see container/README.md).
+# There is no central config file: each Dockerfile carries its own inline build
+# recipe and a greppable header, discovered by glob.
 #
 # Flow per matrix entry:
 #   1. set-matrix — container/scripts/discover_images.py globs the standalone
@@ -187,7 +188,16 @@ jobs:
           # Each Dockerfile hardcodes its own BASE_IMAGE default and COPYs nothing
           # from the context, so no build-args beyond proxy are needed and the
           # small `container` dir is a sufficient (and fast) build context.
+          #
+          # --pull refreshes the FROM base from the registry every build. The
+          # flagos-runtime tags are mutable (e.g. hygon dtk26.04:2.3.0 was
+          # re-pushed 2026-12-01), and a stale cached base silently pairs a new
+          # vendor wheel with an old runtime that no longer matches it. A
+          # published image must be built on the current runtime, and a changed
+          # base digest correctly busts the layer cache; an unchanged digest
+          # makes this a no-op.
           DOCKER_BUILDKIT=1 docker build \
+            --pull \
             --file "${{ matrix.dockerfile }}" \
             --tag "${{ matrix.image_tag }}" \
             "${proxy_args[@]}" \
@@ -195,8 +205,10 @@ jobs:
 
       # -- Verify gate (opt-in, import-only) -----------------------------------
       # A single `docker run ... python3 -c` that imports the modules each family
-      # provides. Device/privilege flags come from the backend YAML's
-      # container_options. No serve launcher / fastapi stack is involved. The
+      # provides. Device/privilege flags and host bind-mounts come from the
+      # backend YAML's container_options and container_volumes, and the body runs
+      # under a login shell, so the image is exercised exactly as ops-test runs
+      # it. No serve launcher / fastapi stack is involved. The
       # per-family version asserts stay minimal (strict only where proven, e.g.
       # metax 0.29.0); tighten them per backend as each is validated on its
       # runner.
@@ -219,14 +231,33 @@ jobs:
             sglang/hygon)
               checks='import torch, sglang' ;;
             megatron/hygon)
+              # Hygon's bundled flash_attn (flash_attn/flash_attn_triton.py) does a
+              # module-level `import pytest`, reached through transformer_engine's
+              # eager pytorch -> attention -> flash_attn import chain. Without pytest
+              # that ImportError is swallowed by TE's `except ImportError: pass`,
+              # which discards the half-built transformer_engine.pytorch so
+              # te.pytorch.distributed never binds and megatron-core's
+              # CudaRNGStatesTracker subclass raises AttributeError. The Dockerfile
+              # installs pytest to close that gap; importing megatron.core exercises
+              # the full TE pytorch init and is the sufficient import-only check
+              # (CI run 47082388273 confirmed te.pytorch.distributed binds with it).
               checks='import megatron.core' ;;
             *)
               echo "No import-check mapping for ${app}/${vendor}; nothing to verify."
               exit 0 ;;
           esac
-          docker run --rm ${{ matrix.container_options }} \
+          # Run like ops-test: mount the backend's container_volumes (Hygon's
+          # host /opt/hyhal supplies libamd_smi.so, which the image does not
+          # ship) and execute under a login shell so the base image's
+          # LD_LIBRARY_PATH resolves the mounted driver libs. The Python body is
+          # passed as an argv element (not spliced into the shell string) so its
+          # embedded single/double quotes survive intact.
+          py="${checks}; print('[import-verify] OK for ${app}/${vendor}')"
+          docker run --rm \
+            ${{ matrix.container_options }} \
+            ${{ matrix.container_volumes }} \
             "${{ matrix.image_tag }}" \
-            python3 -c "${checks}; print('[import-verify] OK for ${app}/${vendor}')"
+            bash -lc 'exec python3 -c "$1"' _ "${py}"
 
       # -- Push (opt-in; gated on build and, when run, verify) -----------------
       # NEVER enable push without explicit confirmation. When verify is off the
